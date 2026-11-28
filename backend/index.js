@@ -228,6 +228,50 @@ async function handleAIChat(req, res) {
   }
 }
 
+
+async function handleAIDiagnostic(req, res) {
+  if (req.headers.origin !== FRONTEND_ORIGIN) {
+    return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+  }
+
+  const ip = req.socket.remoteAddress || "unknown";
+  if (!allowRequest(ip)) {
+    return sendJSON(res, 429, { error: "rate_limit_exceeded" }, FRONTEND_ORIGIN);
+  }
+
+  const apiKey = process.env.AI_GATEWAY_API_KEY;
+  if (!apiKey) {
+    return sendJSON(res, 200, {
+      ok: false,
+      gateway_status: null,
+      diagnostic_error: "missing_api_key"
+    }, FRONTEND_ORIGIN);
+  }
+
+  try {
+    // Read-only check: asks the gateway for its model catalogue; no model
+    // inference is performed and no prompt/token generation is requested.
+    const upstream = await fetch("https://ai-gateway.vercel.sh/v1/models", {
+      method: "GET",
+      headers: { "Authorization": `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(15000)
+    });
+
+    console.log("[AUTUMN AI] Models diagnostic HTTP status:", upstream.status);
+    return sendJSON(res, 200, {
+      ok: upstream.ok,
+      gateway_status: upstream.status
+    }, FRONTEND_ORIGIN);
+  } catch (error) {
+    console.error("[AUTUMN AI] Models diagnostic failed:", error?.message || error);
+    return sendJSON(res, 200, {
+      ok: false,
+      gateway_status: null,
+      diagnostic_error: "gateway_unreachable"
+    }, FRONTEND_ORIGIN);
+  }
+}
+
 // HTTP server
 const server = http.createServer((req, res) => {
   const origin = req.headers.origin;
@@ -347,6 +391,26 @@ const server = http.createServer((req, res) => {
     });
 
     return res.end();
+  }
+
+  // Read-only AI Gateway diagnostic preflight
+  if (url.pathname === "/ai/diagnostic" && req.method === "OPTIONS") {
+    if (origin !== FRONTEND_ORIGIN) {
+      return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+    }
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Max-Age": "600",
+      "Vary": "Origin"
+    });
+    return res.end();
+  }
+
+  if (url.pathname === "/ai/diagnostic" && req.method === "POST") {
+    void handleAIDiagnostic(req, res);
+    return;
   }
 
   // AI chat
