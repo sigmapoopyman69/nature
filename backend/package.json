@@ -1,0 +1,14 @@
+
+{
+  "name": "autumn-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@mercuryworkshop/wisp-js": "0.5.3",
+    "dotenv": "^16.4.7"
+  }
+}
