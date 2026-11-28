@@ -363,6 +363,7 @@ if (goto) {
 // sends chat messages and a selected model to the protected /ai/chat route.
 // ---------------------------------------------------------------------------
 const AI_CHAT_URL = BACKEND_BASE + "/ai/chat";
+const AI_DIAGNOSTIC_URL = BACKEND_BASE + "/ai/diagnostic";
 const aiWorkspace = document.getElementById("aiWorkspace");
 const aiMessagesEl = document.getElementById("aiMessages");
 const aiWelcome = document.getElementById("aiWelcome");
@@ -464,6 +465,7 @@ const diagHealth = document.getElementById("diagHealth");
 const diagTicket = document.getElementById("diagTicket");
 const diagSocket = document.getElementById("diagSocket");
 const diagAI = document.getElementById("diagAI");
+const diagGateway = document.getElementById("diagGateway");
 
 function setDiagnostic(element, message, good = null) {
   element.textContent = message;
@@ -473,7 +475,7 @@ function setDiagnostic(element, message, good = null) {
 async function runBackendDiagnostics() {
   diagButton.disabled = true;
   diagButton.textContent = "testing...";
-  for (const element of [diagHealth, diagTicket, diagSocket, diagAI]) setDiagnostic(element, "checking...");
+  for (const element of [diagHealth, diagTicket, diagSocket, diagGateway, diagAI]) setDiagnostic(element, "checking...");
 
   let ticket = null;
   try {
@@ -526,6 +528,28 @@ async function runBackendDiagnostics() {
     }
   } else {
     setDiagnostic(diagSocket, "skipped · no ticket", false);
+  }
+
+  try {
+    const response = await fetch(AI_DIAGNOSTIC_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20000),
+      body: "{}"
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (data.gateway_status === null) {
+      throw new Error(data.diagnostic_error || "diagnostic unavailable");
+    }
+    if (data.ok) {
+      setDiagnostic(diagGateway, "accessible · HTTP " + data.gateway_status, true);
+    } else {
+      setDiagnostic(diagGateway, "blocked · HTTP " + data.gateway_status, false);
+    }
+  } catch (error) {
+    setDiagnostic(diagGateway, error.message || "failed", false);
   }
 
   try {
