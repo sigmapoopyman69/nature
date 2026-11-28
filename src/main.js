@@ -306,6 +306,8 @@ async function navigate(value) {
   try {
     const target = normalizeTarget(value);
     browserShell.hidden = false;
+    document.querySelector("main").hidden = true;
+    if (activeTabId && openTabs.has(activeTabId)) openTabs.get(activeTabId).hasNavigated = true;
     browserAddress.value = target;
     browserStatus.textContent = "starting autumn browser...";
     await initializeRuntime();
@@ -370,8 +372,7 @@ const aiStatus = document.getElementById("aiStatus");
 const navBrowser = document.getElementById("navBrowser");
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
-const tabBrowser = document.getElementById("tabBrowser");
-const tabAI = document.getElementById("tabAI");
+const tabStrip = document.getElementById("workspaceTabs");
 const tabNewBrowser = document.getElementById("tabNewBrowser");
 
 let aiConversation = [];
@@ -430,57 +431,133 @@ renderAIConversation();
 async function checkBackendHealth() {
   try {
     const response = await fetch(HEALTH_URL, {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
       cache: "no-store",
-      signal: AbortSignal.timeout(8000)
+      signal: AbortSignal.timeout(7000)
     });
     if (!response.ok) throw new Error("HTTP " + response.status);
-    const data = await response.json();
+    const body = await response.text();
+    let data;
+    try { data = JSON.parse(body); }
+    catch { throw new Error("backend returned non-JSON: " + body.slice(0, 100)); }
     if (data.status !== "online") throw new Error("unexpected health response");
     status.textContent = "backend online · ready to browse.";
     if (!aiBusy && !aiConversation.length) {
       aiStatus.textContent = "Backend online · choose a model and start a conversation.";
     }
   } catch (error) {
-    status.textContent = "backend health check failed · " + (error.message || "connection failed");
+    status.textContent = "backend unreachable · " + (error.name === "TimeoutError" ? "health check timed out after 7 seconds" : (error.message || "connection failed"));
     if (!aiBusy && !aiConversation.length) {
-      aiStatus.textContent = "Backend unreachable: " + (error.message || "connection failed");
+      aiStatus.textContent = "Backend unreachable: " + (error.name === "TimeoutError" ? "health check timed out after 7 seconds" : (error.message || "connection failed"));
     }
     console.warn("[Autumn] Backend health check failed:", error);
   }
 }
 checkBackendHealth();
 
-function setActiveSection(section) {
-  const isAI = section === "ai";
+// App launcher + closable workspace tabs. An app is opened from the sidebar
+// and represented by a tab in the shared Autumn chrome.
+const openTabs = new Map();
+let activeTabId = null;
+let tabSequence = 0;
+
+function selectWorkspaceTab(id) {
+  const tab = openTabs.get(id);
+  if (!tab) return;
+  activeTabId = id;
+  const isAI = tab.app === "ai";
+  const isBrowser = tab.app === "browser";
   aiWorkspace.hidden = !isAI;
+  browserShell.hidden = !isBrowser || !tab.hasNavigated;
+  document.querySelector("main").hidden = !isBrowser || tab.hasNavigated;
   navAI.classList.toggle("active", isAI);
-  navBrowser.classList.toggle("active", !isAI);
+  navBrowser.classList.toggle("active", isBrowser);
   navAI.removeAttribute("aria-current");
   navBrowser.removeAttribute("aria-current");
   (isAI ? navAI : navBrowser).setAttribute("aria-current", "page");
-  tabAI.classList.toggle("active", isAI);
-  tabBrowser.classList.toggle("active", !isAI);
-  tabAI.setAttribute("aria-selected", String(isAI));
-  tabBrowser.setAttribute("aria-selected", String(!isAI));
-  if (!isAI) {
-    panel.classList.remove("open");
-  } else {
-    aiInput.focus();
+  panel.classList.remove("open");
+  for (const [tabId] of openTabs) {
+    const element = tabStrip.querySelector('[data-tab-id="' + tabId + '"]');
+    if (element) {
+      const active = tabId === id;
+      element.classList.toggle("active", active);
+      element.setAttribute("aria-selected", String(active));
+    }
   }
+  if (isAI) aiInput.focus();
 }
 
-navBrowser.addEventListener("click", () => setActiveSection("browser"));
-navAI.addEventListener("click", () => setActiveSection("ai"));
-tabBrowser.addEventListener("click", () => setActiveSection("browser"));
-tabAI.addEventListener("click", () => setActiveSection("ai"));
-tabNewBrowser.addEventListener("click", () => {
-  setActiveSection("browser");
-  browserShell.hidden = true;
-  address.value = "";
-  status.textContent = "new tab · search the web or enter a website.";
-});
+function renderWorkspaceTab(tab) {
+  const item = document.createElement("div");
+  item.className = "workspace-tab" + (tab.id === activeTabId ? " active" : "");
+  item.dataset.tabId = tab.id;
+  item.setAttribute("role", "tab");
+  item.setAttribute("aria-selected", String(tab.id === activeTabId));
+
+  const icon = document.createElement("span");
+  icon.className = "tab-icon";
+  icon.textContent = tab.app === "ai" ? "✳" : "⌂";
+
+  const title = document.createElement("span");
+  title.textContent = tab.title;
+
+  const close = document.createElement("button");
+  close.className = "tab-close";
+  close.type = "button";
+  close.textContent = "×";
+  close.setAttribute("aria-label", "Close " + tab.title + " tab");
+  close.addEventListener("click", event => {
+    event.stopPropagation();
+    const wasActive = activeTabId === tab.id;
+    openTabs.delete(tab.id);
+    item.remove();
+    if (wasActive) {
+      const remaining = [...openTabs.values()];
+      if (remaining.length) selectWorkspaceTab(remaining[remaining.length - 1].id);
+      else {
+        activeTabId = null;
+        aiWorkspace.hidden = true;
+        browserShell.hidden = true;
+        document.querySelector("main").hidden = false;
+        navAI.classList.remove("active");
+        navBrowser.classList.add("active");
+        navAI.removeAttribute("aria-current");
+        navBrowser.setAttribute("aria-current", "page");
+        panel.classList.remove("open");
+      }
+    }
+  });
+
+  item.append(icon, title, close);
+  item.addEventListener("click", () => selectWorkspaceTab(tab.id));
+  tabStrip.insertBefore(item, tabNewBrowser);
+}
+
+function openApp(app) {
+  const existing = [...openTabs.values()].find(tab => tab.app === app);
+  if (existing) {
+    selectWorkspaceTab(existing.id);
+    return;
+  }
+  const id = "app-" + (++tabSequence);
+  const tab = {
+    id,
+    app,
+    title: app === "ai" ? "Autumn AI" : "Browser",
+    hasNavigated: app === "browser" && !browserShell.hidden
+  };
+  openTabs.set(id, tab);
+  renderWorkspaceTab(tab);
+  selectWorkspaceTab(id);
+}
+
+navBrowser.addEventListener("click", () => openApp("browser"));
+navAI.addEventListener("click", () => openApp("ai"));
+tabNewBrowser.addEventListener("click", () => openApp("browser"));
 navSettings.addEventListener("click", () => {
-  setActiveSection("browser");
+  openApp("browser");
   panel.classList.toggle("open");
 });
 
