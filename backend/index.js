@@ -189,7 +189,27 @@ async function handleAIChat(req, res) {
     });
 
     if (!upstream.ok) {
+      let gatewayBody = "";
+      try {
+        gatewayBody = await upstream.text();
+      } catch {}
+
+      // Log only structured error fields, never prompts, headers, or API keys.
+      let gatewaySummary = "(empty response body)";
+      try {
+        const parsed = JSON.parse(gatewayBody);
+        const err = parsed?.error || parsed;
+        gatewaySummary = JSON.stringify({
+          type: typeof err?.type === "string" ? err.type.slice(0, 100) : undefined,
+          code: typeof err?.code === "string" ? err.code.slice(0, 100) : undefined,
+          message: typeof err?.message === "string" ? err.message.slice(0, 300) : undefined
+        });
+      } catch {
+        gatewaySummary = gatewayBody.replace(/[\\r\\n\\t]+/g, " ").slice(0, 300) || "(empty response body)";
+      }
+
       console.error("[AUTUMN AI] Gateway HTTP status:", upstream.status);
+      console.error("[AUTUMN AI] Gateway error:", gatewaySummary);
       return sendJSON(res, 502, {
         error: "ai_provider_error",
         provider_status: upstream.status
@@ -210,7 +230,8 @@ async function handleAIChat(req, res) {
 
     return sendJSON(res, 200, {
       text: answer,
-      model: payload.model
+      model: result?.model || payload.model,
+      requested_model: payload.model
     }, FRONTEND_ORIGIN);
   } catch (error) {
     console.error("[AUTUMN AI] Request failed:", error?.message || error);
