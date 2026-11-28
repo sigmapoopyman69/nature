@@ -352,3 +352,170 @@ if (goto) {
   history.replaceState(null, "", BASE);
   navigate(goto);
 }
+
+// ---------------------------------------------------------------------------
+// Autumn AI workspace. The API key stays on the backend; this client only
+// sends chat messages and a selected model to the protected /ai/chat route.
+// ---------------------------------------------------------------------------
+const AI_CHAT_URL = "https://autumn.wisp.uno/ai/chat";
+const aiWorkspace = document.getElementById("aiWorkspace");
+const aiMessagesEl = document.getElementById("aiMessages");
+const aiWelcome = document.getElementById("aiWelcome");
+const aiForm = document.getElementById("aiForm");
+const aiInput = document.getElementById("aiInput");
+const aiModel = document.getElementById("aiModel");
+const aiSend = document.getElementById("aiSend");
+const aiStatus = document.getElementById("aiStatus");
+const navBrowser = document.getElementById("navBrowser");
+const navAI = document.getElementById("navAI");
+const navSettings = document.getElementById("navSettings");
+
+let aiConversation = [];
+let aiBusy = false;
+
+try {
+  const savedModel = localStorage.getItem("autumn-ai-model");
+  if (savedModel && [...aiModel.options].some(option => option.value === savedModel)) {
+    aiModel.value = savedModel;
+  }
+  aiConversation = JSON.parse(localStorage.getItem("autumn-ai-conversation") || "[]");
+  if (!Array.isArray(aiConversation)) aiConversation = [];
+  aiConversation = aiConversation.filter(item =>
+    item && (item.role === "user" || item.role === "assistant") &&
+    typeof item.content === "string"
+  ).slice(-40);
+} catch {
+  aiConversation = [];
+}
+
+function saveAIConversation() {
+  try {
+    localStorage.setItem("autumn-ai-conversation", JSON.stringify(aiConversation.slice(-40)));
+    localStorage.setItem("autumn-ai-model", aiModel.value);
+  } catch {
+    aiStatus.textContent = "This browser could not save chat history locally.";
+  }
+}
+
+function addAIMessage(role, content, isError = false) {
+  const row = document.createElement("div");
+  row.className = "ai-message " + role + (isError ? " error" : "");
+
+  const avatar = document.createElement("div");
+  avatar.className = "ai-avatar";
+  avatar.textContent = role === "user" ? "You" : "✳";
+
+  const bubble = document.createElement("div");
+  bubble.className = "ai-bubble";
+  bubble.textContent = content;
+
+  row.append(avatar, bubble);
+  aiMessagesEl.append(row);
+  aiMessagesEl.scrollTop = aiMessagesEl.scrollHeight;
+  return row;
+}
+
+function renderAIConversation() {
+  aiMessagesEl.replaceChildren();
+  for (const message of aiConversation) addAIMessage(message.role, message.content);
+  aiWelcome.hidden = aiConversation.length > 0;
+}
+
+renderAIConversation();
+
+function setActiveSection(section) {
+  const isAI = section === "ai";
+  aiWorkspace.hidden = !isAI;
+  navAI.classList.toggle("active", isAI);
+  navBrowser.classList.toggle("active", !isAI);
+  navAI.removeAttribute("aria-current");
+  navBrowser.removeAttribute("aria-current");
+  (isAI ? navAI : navBrowser).setAttribute("aria-current", "page");
+  if (!isAI) {
+    panel.classList.remove("open");
+  } else {
+    aiInput.focus();
+  }
+}
+
+navBrowser.addEventListener("click", () => setActiveSection("browser"));
+navAI.addEventListener("click", () => setActiveSection("ai"));
+navSettings.addEventListener("click", () => {
+  setActiveSection("browser");
+  panel.classList.toggle("open");
+});
+
+aiModel.addEventListener("change", () => {
+  saveAIConversation();
+  const label = aiModel.options[aiModel.selectedIndex].text;
+  aiStatus.textContent = "Model selected: " + label;
+});
+
+document.getElementById("aiNewChat").addEventListener("click", () => {
+  if (aiBusy) return;
+  aiConversation = [];
+  renderAIConversation();
+  saveAIConversation();
+  aiStatus.textContent = "New conversation ready.";
+  aiInput.focus();
+});
+
+aiInput.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    aiForm.requestSubmit();
+  }
+});
+
+aiForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const content = aiInput.value.trim();
+  if (!content || aiBusy) return;
+
+  aiConversation.push({ role: "user", content });
+  aiWelcome.hidden = true;
+  addAIMessage("user", content);
+  aiInput.value = "";
+  aiBusy = true;
+  aiSend.disabled = true;
+  aiStatus.textContent = "Thinking with " + aiModel.options[aiModel.selectedIndex].text + "...";
+  const pending = addAIMessage("assistant", "Thinking…");
+
+  try {
+    const response = await fetch(AI_CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        model: aiModel.value,
+        messages: aiConversation.slice(-20)
+      })
+    });
+
+    const bodyText = await response.text();
+    let data;
+    try { data = JSON.parse(bodyText); }
+    catch { throw new Error("The AI server returned an unreadable response."); }
+
+    if (!response.ok) {
+      throw new Error(data.error || ("AI request failed (HTTP " + response.status + ")."));
+    }
+    if (typeof data.text !== "string" || !data.text.trim()) {
+      throw new Error("The AI server did not return a message.");
+    }
+
+    pending.querySelector(".ai-bubble").textContent = data.text;
+    aiConversation.push({ role: "assistant", content: data.text });
+    saveAIConversation();
+    aiStatus.textContent = "Reply complete · " + aiModel.options[aiModel.selectedIndex].text;
+  } catch (error) {
+    pending.remove();
+    const message = error?.message || "Something went wrong while contacting Autumn AI.";
+    addAIMessage("assistant", message, true);
+    aiStatus.textContent = "Could not reach Autumn AI. Check that the backend endpoint is installed.";
+  } finally {
+    aiBusy = false;
+    aiSend.disabled = false;
+    aiInput.focus();
+  }
+});
