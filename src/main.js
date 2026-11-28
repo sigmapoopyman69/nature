@@ -1,9 +1,11 @@
 window.__autumnModuleLoaded = true;
 
 const BASE = "/nature/";
-const WISP_URL = "wss://autumn.wisp.uno/wisp/";
-const TICKET_URL = "https://autumn.wisp.uno/ticket";
-const HEALTH_URL = "https://autumn.wisp.uno/health";
+// Render is the primary backend. Wispbyte remains available as a manual fallback.
+const BACKEND_BASE = "https://autumn-backend-5oi6.onrender.com";
+const WISP_URL = "wss://autumn-backend-5oi6.onrender.com/wisp/";
+const TICKET_URL = BACKEND_BASE + "/ticket";
+const HEALTH_URL = BACKEND_BASE + "/health";
 
 const form = document.getElementById("searchForm");
 const address = document.getElementById("address");
@@ -360,7 +362,7 @@ if (goto) {
 // Autumn AI workspace. The API key stays on the backend; this client only
 // sends chat messages and a selected model to the protected /ai/chat route.
 // ---------------------------------------------------------------------------
-const AI_CHAT_URL = "https://autumn.wisp.uno/ai/chat";
+const AI_CHAT_URL = BACKEND_BASE + "/ai/chat";
 const aiWorkspace = document.getElementById("aiWorkspace");
 const aiMessagesEl = document.getElementById("aiMessages");
 const aiWelcome = document.getElementById("aiWelcome");
@@ -441,9 +443,9 @@ async function checkBackendHealth() {
     try { data = JSON.parse(body); }
     catch { throw new Error("backend returned non-JSON: " + body.slice(0, 100)); }
     if (data.status !== "online") throw new Error("unexpected health response");
-    status.textContent = "backend online · ready to browse.";
+    status.textContent = "Render backend online · ready to browse.";
     if (!aiBusy && !aiConversation.length) {
-      aiStatus.textContent = "Backend online · choose a model and start a conversation.";
+      aiStatus.textContent = "Render backend online · choose a model and start a conversation.";
     }
   } catch (error) {
     status.textContent = "backend unreachable · " + (error.name === "TimeoutError" ? "health check timed out after 7 seconds" : (error.message || "connection failed"));
@@ -454,6 +456,102 @@ async function checkBackendHealth() {
   }
 }
 checkBackendHealth();
+
+// User-triggered diagnostics: checks HTTP endpoints, the authenticated WebSocket
+// handshake, and one short AI response without requiring browser DevTools.
+const diagButton = document.getElementById("runDiagnostics");
+const diagHealth = document.getElementById("diagHealth");
+const diagTicket = document.getElementById("diagTicket");
+const diagSocket = document.getElementById("diagSocket");
+const diagAI = document.getElementById("diagAI");
+
+function setDiagnostic(element, message, good = null) {
+  element.textContent = message;
+  element.style.color = good === true ? "#8ed6a0" : good === false ? "#e59a83" : "#c9a98d";
+}
+
+async function runBackendDiagnostics() {
+  diagButton.disabled = true;
+  diagButton.textContent = "testing...";
+  for (const element of [diagHealth, diagTicket, diagSocket, diagAI]) setDiagnostic(element, "checking...");
+
+  let ticket = null;
+  try {
+    const response = await fetch(HEALTH_URL, {
+      cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(12000)
+    });
+    const data = await response.json();
+    if (!response.ok || data.status !== "online") throw new Error("HTTP " + response.status);
+    setDiagnostic(diagHealth, "online · port " + data.port, true);
+  } catch (error) {
+    setDiagnostic(diagHealth, error.message || "failed", false);
+  }
+
+  try {
+    const response = await fetch(TICKET_URL, {
+      method: "POST", cache: "no-store", credentials: "omit",
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ticket) throw new Error(data.error || ("HTTP " + response.status));
+    ticket = data.ticket;
+    setDiagnostic(diagTicket, "issued · " + (data.expires_in || 30) + "s", true);
+  } catch (error) {
+    setDiagnostic(diagTicket, error.message || "failed", false);
+  }
+
+  if (ticket) {
+    try {
+      await new Promise((resolve, reject) => {
+        const socketUrl = new URL(WISP_URL);
+        socketUrl.searchParams.set("ticket", ticket);
+        const socket = new WebSocket(socketUrl.href);
+        const timeout = setTimeout(() => {
+          socket.close();
+          reject(new Error("connection timed out"));
+        }, 12000);
+        socket.addEventListener("open", () => {
+          clearTimeout(timeout);
+          socket.close();
+          resolve();
+        }, { once: true });
+        socket.addEventListener("error", () => {
+          clearTimeout(timeout);
+          reject(new Error("WebSocket handshake failed"));
+        }, { once: true });
+      });
+      setDiagnostic(diagSocket, "connected · handshake passed", true);
+    } catch (error) {
+      setDiagnostic(diagSocket, error.message || "failed", false);
+    }
+  } else {
+    setDiagnostic(diagSocket, "skipped · no ticket", false);
+  }
+
+  try {
+    const response = await fetch(AI_CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({
+        model: aiModel.value,
+        messages: [{ role: "user", content: "Reply with exactly: Autumn AI connected." }]
+      })
+    });
+    const data = await response.json();
+    if (!response.ok || typeof data.text !== "string" || !data.text.trim()) {
+      throw new Error(data.error || ("HTTP " + response.status));
+    }
+    setDiagnostic(diagAI, "connected · response received", true);
+  } catch (error) {
+    setDiagnostic(diagAI, error.message || "failed", false);
+  }
+
+  diagButton.disabled = false;
+  diagButton.textContent = "run all tests";
+}
+diagButton.addEventListener("click", runBackendDiagnostics);
 
 // Fixed sidebar app launcher. There is no horizontal tab strip;
 // the selected app occupies the full workspace beside the permanent rail.
