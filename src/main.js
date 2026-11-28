@@ -3,6 +3,7 @@ window.__autumnModuleLoaded = true;
 const BASE = "/nature/";
 const WISP_URL = "wss://autumn.wisp.uno/wisp/";
 const TICKET_URL = "https://autumn.wisp.uno/ticket";
+const HEALTH_URL = "https://autumn.wisp.uno/health";
 
 const form = document.getElementById("searchForm");
 const address = document.getElementById("address");
@@ -128,7 +129,7 @@ function waitForServiceWorkerControl(registration) {
 }
 
 async function getTemporaryTicket() {
-  const response = await fetch(TICKET_URL, { method: "POST", cache: "no-store" });
+  const response = await fetch(TICKET_URL, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(15000) });
   const body = await response.text();
   if (!response.ok) throw new Error("ticket request failed (HTTP " + response.status + "): " + body.slice(0, 160));
   let data;
@@ -369,6 +370,9 @@ const aiStatus = document.getElementById("aiStatus");
 const navBrowser = document.getElementById("navBrowser");
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
+const tabBrowser = document.getElementById("tabBrowser");
+const tabAI = document.getElementById("tabAI");
+const tabNewBrowser = document.getElementById("tabNewBrowser");
 
 let aiConversation = [];
 let aiBusy = false;
@@ -423,6 +427,27 @@ function renderAIConversation() {
 
 renderAIConversation();
 
+async function checkBackendHealth() {
+  try {
+    const response = await fetch(HEALTH_URL, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data.status !== "online") throw new Error("unexpected health response");
+    if (!aiBusy && !aiConversation.length) {
+      aiStatus.textContent = "Backend online · choose a model and start a conversation.";
+    }
+  } catch (error) {
+    if (!aiBusy && !aiConversation.length) {
+      aiStatus.textContent = "Backend unreachable: " + (error.message || "connection failed");
+    }
+    console.warn("[Autumn] Backend health check failed:", error);
+  }
+}
+checkBackendHealth();
+
 function setActiveSection(section) {
   const isAI = section === "ai";
   aiWorkspace.hidden = !isAI;
@@ -431,6 +456,10 @@ function setActiveSection(section) {
   navAI.removeAttribute("aria-current");
   navBrowser.removeAttribute("aria-current");
   (isAI ? navAI : navBrowser).setAttribute("aria-current", "page");
+  tabAI.classList.toggle("active", isAI);
+  tabBrowser.classList.toggle("active", !isAI);
+  tabAI.setAttribute("aria-selected", String(isAI));
+  tabBrowser.setAttribute("aria-selected", String(!isAI));
   if (!isAI) {
     panel.classList.remove("open");
   } else {
@@ -440,6 +469,14 @@ function setActiveSection(section) {
 
 navBrowser.addEventListener("click", () => setActiveSection("browser"));
 navAI.addEventListener("click", () => setActiveSection("ai"));
+tabBrowser.addEventListener("click", () => setActiveSection("browser"));
+tabAI.addEventListener("click", () => setActiveSection("ai"));
+tabNewBrowser.addEventListener("click", () => {
+  setActiveSection("browser");
+  browserShell.hidden = true;
+  address.value = "";
+  status.textContent = "new tab · search the web or enter a website.";
+});
 navSettings.addEventListener("click", () => {
   setActiveSection("browser");
   panel.classList.toggle("open");
@@ -486,6 +523,7 @@ aiForm.addEventListener("submit", async event => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
+      signal: AbortSignal.timeout(90000),
       body: JSON.stringify({
         model: aiModel.value,
         messages: aiConversation.slice(-12)
