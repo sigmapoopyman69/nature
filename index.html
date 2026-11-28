@@ -69,6 +69,52 @@
     #browserStatus{padding:5px 12px;margin:0;background:#171311;color:#c1afa0;font-size:11px;min-height:24px}
     #browserFrame{flex:1;width:100%;height:100%;min-height:0;border:0;background:white}
 
+
+    /* Autumn workspace navigation */
+    .side-nav{position:fixed;z-index:40;inset:0 auto 0 0;width:76px;display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 9px;background:rgba(16,13,12,.88);border-right:1px solid rgba(255,235,213,.12);backdrop-filter:blur(22px)}
+    .side-brand{width:42px;height:42px;display:grid;place-items:center;border:1px solid rgba(235,161,99,.45);border-radius:15px;color:#e9a05e;font-size:20px;margin-bottom:18px;background:rgba(190,111,62,.1)}
+    .side-tab{width:56px;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;border-radius:13px;background:transparent;color:rgba(246,232,216,.55);cursor:pointer;font-size:9px;letter-spacing:.04em;transition:.18s}
+    .side-tab .nav-icon{font-size:20px;line-height:1}
+    .side-tab:hover{background:rgba(190,111,62,.12);color:#f6eee4}
+    .side-tab.active{color:#f5c18e;background:rgba(190,111,62,.17);border-color:rgba(231,153,91,.25)}
+    .side-spacer{flex:1}
+    .topbar,main{margin-left:76px}
+    .browser-shell{left:76px}
+    .ai-workspace{position:fixed;z-index:25;inset:0 0 0 76px;display:flex;flex-direction:column;background:radial-gradient(ellipse at 80% 0%,rgba(153,83,43,.16),transparent 38%),linear-gradient(145deg,#171412,#100e0d 70%);color:#f6eee4}
+    .ai-workspace[hidden]{display:none}
+    .ai-top{height:76px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 30px;border-bottom:1px solid rgba(255,235,213,.1);background:rgba(20,17,15,.55)}
+    .ai-heading{display:flex;align-items:center;gap:13px;min-width:0}
+    .ai-mark{width:39px;height:39px;display:grid;place-items:center;border:1px solid rgba(231,153,91,.35);border-radius:13px;background:rgba(190,111,62,.13);color:#efb27b;font-size:19px}
+    .ai-title{font-size:15px;font-weight:700;letter-spacing:.02em}
+    .ai-subtitle{font-size:10px;color:rgba(237,219,201,.5);margin-top:4px}
+    .ai-top-actions{display:flex;align-items:center;gap:9px}
+    .ai-model{max-width:min(270px,38vw);border:1px solid rgba(255,232,210,.16);border-radius:10px;background:#211a16;color:#f2e6d9;padding:10px 34px 10px 12px;font-size:11px;outline:none}
+    .ai-new{border:1px solid rgba(231,153,91,.28);border-radius:10px;background:rgba(190,111,62,.14);color:#f3c69e;padding:10px 13px;font-size:11px;cursor:pointer}
+    .ai-new:hover{background:rgba(190,111,62,.25)}
+    .ai-main{width:min(900px,100%);flex:1;min-height:0;margin:0 auto;display:flex;flex-direction:column;padding:28px 30px 20px}
+    .ai-welcome{margin:auto auto 20px;text-align:center;max-width:520px}
+    .ai-welcome-mark{width:58px;height:58px;display:grid;place-items:center;margin:0 auto 18px;border:1px solid rgba(231,153,91,.25);border-radius:20px;background:rgba(190,111,62,.1);color:#e9a05e;font-size:27px;box-shadow:0 12px 55px rgba(190,111,62,.1)}
+    .ai-welcome h2{margin:0 0 9px;font-size:24px;font-weight:600;letter-spacing:-.04em}
+    .ai-welcome p{margin:0;color:rgba(237,219,201,.58);font-size:12px;line-height:1.7}
+    .ai-messages{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:17px;padding:8px 4px 24px}
+    .ai-message{display:flex;gap:11px;max-width:88%;align-items:flex-start}
+    .ai-message.user{align-self:flex-end;flex-direction:row-reverse}
+    .ai-avatar{width:29px;height:29px;flex:none;display:grid;place-items:center;border-radius:10px;background:rgba(190,111,62,.17);color:#efb27b;font-size:13px}
+    .ai-message.user .ai-avatar{background:rgba(255,235,213,.1);color:#ead9c9}
+    .ai-bubble{padding:12px 15px;border:1px solid rgba(255,235,213,.1);border-radius:4px 14px 14px 14px;background:rgba(34,28,24,.82);color:#eee2d7;font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+    .ai-message.user .ai-bubble{border-color:rgba(231,153,91,.2);border-radius:14px 4px 14px 14px;background:rgba(134,76,42,.24)}
+    .ai-message.error .ai-bubble{border-color:rgba(224,111,91,.35);color:#f2b7a8}
+    .ai-compose-wrap{flex:none;padding-top:12px;border-top:1px solid rgba(255,235,213,.09)}
+    .ai-compose{display:flex;align-items:flex-end;gap:10px;padding:10px 11px 10px 16px;border:1px solid rgba(255,232,210,.17);border-radius:16px;background:rgba(29,24,21,.92);box-shadow:0 12px 45px rgba(0,0,0,.22);transition:border-color .2s}
+    .ai-compose:focus-within{border-color:rgba(231,153,91,.55)}
+    #aiInput{flex:1;min-width:0;max-height:150px;resize:vertical;border:0;outline:0;background:transparent;color:#fff1e4;font:13px/1.6 "DM Sans",sans-serif;padding:7px 0}
+    #aiInput::placeholder{color:rgba(238,221,205,.38)}
+    #aiSend{width:39px;height:39px;flex:none;border:0;border-radius:11px;background:linear-gradient(135deg,#e6a064,#c66c3c);color:#21140e;font-size:17px;font-weight:700;cursor:pointer}
+    #aiSend:disabled{opacity:.45;cursor:default}
+    .ai-footnote{padding:9px 4px 0;text-align:center;color:rgba(237,219,201,.34);font-size:9px}
+    .ai-status{min-height:16px;padding:0 4px 6px;color:#d99b69;font-size:10px}
+    @media(max-width:600px){.side-nav{width:62px;padding:13px 4px}.side-brand{width:38px;height:38px}.side-tab{width:52px;min-height:54px}.topbar,main{margin-left:62px}.browser-shell{left:62px}.ai-workspace{left:62px}.ai-top{height:68px;padding:0 13px}.ai-main{padding:18px 12px 12px}.ai-title{font-size:13px}.ai-subtitle{font-size:9px}.ai-model{max-width:42vw;padding:9px 5px;font-size:10px}.ai-new{padding:9px;font-size:10px}.ai-welcome h2{font-size:20px}.ai-message{max-width:96%}}
+
     @media(max-width:600px){.topbar{padding:20px 20px}main{min-height:calc(100vh - 72px);padding-bottom:10vh}.content{margin-top:-7vh}.search-shell{gap:7px;padding-left:13px}.go{padding:13px 16px}#address{font-size:12px}.moon{right:-2%;top:13%;width:180px;opacity:.75}.tree-line{height:48%}}
     @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
   </style>
@@ -91,6 +137,15 @@
     <div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div>
     <div class="grain"></div>
   </div>
+
+
+  <nav class="side-nav" aria-label="Autumn sections">
+    <div class="side-brand" aria-label="Autumn">A</div>
+    <button class="side-tab active" id="navBrowser" type="button" aria-current="page"><span class="nav-icon">⌘</span><span>Browser</span></button>
+    <button class="side-tab" id="navAI" type="button"><span class="nav-icon">✳</span><span>AI</span></button>
+    <div class="side-spacer"></div>
+    <button class="side-tab" id="navSettings" type="button"><span class="nav-icon">⚙</span><span>Settings</span></button>
+  </nav>
 
   <header class="topbar">
     <a class="home-button" href="./" aria-label="Home">⌂ <span>home</span></a>
@@ -140,6 +195,40 @@
     <p id="browserStatus" role="status">starting autumn browser...</p>
     <iframe id="browserFrame" title="autumn web view"></iframe>
   </section>
+
+  <section class="ai-workspace" id="aiWorkspace" hidden aria-label="Autumn AI chat">
+    <header class="ai-top">
+      <div class="ai-heading">
+        <div class="ai-mark">✳</div>
+        <div><div class="ai-title">Autumn AI</div><div class="ai-subtitle">One chat. Different models.</div></div>
+      </div>
+      <div class="ai-top-actions">
+        <select class="ai-model" id="aiModel" aria-label="Choose AI model">
+          <option value="openai/gpt-5.4">GPT 5.4 · OpenAI</option>
+          <option value="anthropic/claude-sonnet-4.6">Claude Sonnet 4.6 · Anthropic</option>
+          <option value="google/gemini-2.5-pro">Gemini 2.5 Pro · Google</option>
+        </select>
+        <button class="ai-new" id="aiNewChat" type="button">＋ New chat</button>
+      </div>
+    </header>
+    <main class="ai-main">
+      <div class="ai-welcome" id="aiWelcome">
+        <div class="ai-welcome-mark">✳</div>
+        <h2>What’s on your mind?</h2>
+        <p>Ask a question, explore an idea, or get help with something you’re building. Choose a model above to switch the voice behind the answers.</p>
+      </div>
+      <div class="ai-messages" id="aiMessages" aria-live="polite"></div>
+      <div class="ai-compose-wrap">
+        <div class="ai-status" id="aiStatus" role="status">Choose a model and start a conversation.</div>
+        <form class="ai-compose" id="aiForm">
+          <textarea id="aiInput" rows="1" maxlength="12000" placeholder="Message Autumn AI..." aria-label="Message Autumn AI"></textarea>
+          <button id="aiSend" type="submit" aria-label="Send message">↑</button>
+        </form>
+        <div class="ai-footnote">AI responses can be inaccurate. Check important information.</div>
+      </div>
+    </main>
+  </section>
+
   <script>
     (() => {
       const provider = document.getElementById("provider");
