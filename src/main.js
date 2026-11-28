@@ -436,10 +436,12 @@ async function checkBackendHealth() {
     if (!response.ok) throw new Error("HTTP " + response.status);
     const data = await response.json();
     if (data.status !== "online") throw new Error("unexpected health response");
+    status.textContent = "backend online · ready to browse.";
     if (!aiBusy && !aiConversation.length) {
       aiStatus.textContent = "Backend online · choose a model and start a conversation.";
     }
   } catch (error) {
+    status.textContent = "backend health check failed · " + (error.message || "connection failed");
     if (!aiBusy && !aiConversation.length) {
       aiStatus.textContent = "Backend unreachable: " + (error.message || "connection failed");
     }
@@ -550,7 +552,7 @@ aiForm.addEventListener("submit", async event => {
     pending.remove();
     const message = error?.message || "Something went wrong while contacting Autumn AI.";
     addAIMessage("assistant", message, true);
-    aiStatus.textContent = "Could not reach Autumn AI. Check that the backend endpoint is installed.";
+    aiStatus.textContent = "AI connection failed: " + message;
   } finally {
     aiBusy = false;
     aiSend.disabled = false;
