@@ -488,7 +488,7 @@ aiForm.addEventListener("submit", async event => {
       cache: "no-store",
       body: JSON.stringify({
         model: aiModel.value,
-        messages: aiConversation.slice(-20)
+        messages: aiConversation.slice(-12)
       })
     });
 
