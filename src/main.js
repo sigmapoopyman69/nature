@@ -403,7 +403,7 @@ function saveAIConversation() {
   }
 }
 
-function addAIMessage(role, content, isError = false) {
+function addAIMessage(role, content, isError = false, model = null) {
   const row = document.createElement("div");
   row.className = "ai-message " + role + (isError ? " error" : "");
 
@@ -415,6 +415,14 @@ function addAIMessage(role, content, isError = false) {
   bubble.className = "ai-bubble";
   bubble.textContent = content;
 
+  if (role === "assistant" && model) {
+    const attribution = document.createElement("div");
+    attribution.className = "ai-model-attribution";
+    const option = [...aiModel.options].find(item => item.value === model);
+    attribution.textContent = "Model: " + (option?.text || model);
+    bubble.append(attribution);
+  }
+
   row.append(avatar, bubble);
   aiMessagesEl.append(row);
   aiMessagesEl.scrollTop = aiMessagesEl.scrollHeight;
@@ -423,7 +431,7 @@ function addAIMessage(role, content, isError = false) {
 
 function renderAIConversation() {
   aiMessagesEl.replaceChildren();
-  for (const message of aiConversation) addAIMessage(message.role, message.content);
+  for (const message of aiConversation) addAIMessage(message.role, message.content, false, message.model || null);
   aiWelcome.hidden = aiConversation.length > 0;
 }
 
@@ -662,10 +670,17 @@ aiForm.addEventListener("submit", async event => {
       throw new Error("The AI server did not return a message.");
     }
 
+    const actualModel = data.model || data.requested_model || aiModel.value;
+    const modelOption = [...aiModel.options].find(option => option.value === actualModel);
+    const modelLabel = modelOption?.text || actualModel;
     pending.querySelector(".ai-bubble").textContent = data.text;
-    aiConversation.push({ role: "assistant", content: data.text });
+    const attribution = document.createElement("div");
+    attribution.className = "ai-model-attribution";
+    attribution.textContent = "Model: " + modelLabel;
+    pending.querySelector(".ai-bubble").append(attribution);
+    aiConversation.push({ role: "assistant", content: data.text, model: actualModel });
     saveAIConversation();
-    aiStatus.textContent = "Reply complete · " + aiModel.options[aiModel.selectedIndex].text;
+    aiStatus.textContent = "Reply complete · " + modelLabel;
   } catch (error) {
     pending.remove();
     const message = error?.message || "Something went wrong while contacting Autumn AI.";
