@@ -35,15 +35,15 @@ const AI_ASSISTANTS = {
 };
 
 const GEMINI_MODELS = {
-  "gemini-hydrogen": {
-    name: "Gemini 4 Hydrogen",
-    model: "gemini-4-hydrogen",
-    system: "You are Gemini 4 Hydrogen in Autumn, a helpful, accurate, and thoughtful AI assistant. Answer directly, explain clearly, and acknowledge uncertainty instead of guessing."
+  "gemini-ap": {
+    name: "Autumn AP",
+    model: "gemini-3.8-flash",
+    system: "You are Autumn AP, a helpful, accurate, and thoughtful AI assistant in Autumn. Give clear, useful answers with strong reasoning, explain concepts accessibly, and acknowledge uncertainty instead of guessing."
   },
-  "gemini-neon": {
-    name: "Gemini 4 Neon",
-    model: "gemini-4-neon",
-    system: "You are Gemini 4 Neon in Autumn, a helpful, accurate, and thoughtful AI assistant. Provide strong reasoning, useful detail, and clear explanations while acknowledging uncertainty instead of guessing."
+  "gemini-hydrogen": {
+    name: "Gemini Hydrogen",
+    model: "gemini-4-hydrogen",
+    system: "You are Gemini Hydrogen in Autumn, a helpful, accurate, and thoughtful AI assistant. Answer directly, explain clearly, and acknowledge uncertainty instead of guessing."
   }
 };
 
