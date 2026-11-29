@@ -253,6 +253,137 @@
       .ai-workspace{inset:0 0 0 54px!important}
     }
 
+  
+    /* Refined expanding navigation rail */
+    .side-nav{
+      width:58px!important;min-width:58px!important;
+      align-items:stretch!important;padding:15px 6px!important;
+      overflow:hidden!important;white-space:nowrap;
+      transition:width .24s ease,min-width .24s ease,box-shadow .24s ease!important;
+      box-shadow:8px 0 28px rgba(0,0,0,.12);
+    }
+    .side-nav:hover,.side-nav:focus-within{
+      width:188px!important;min-width:188px!important;
+      box-shadow:16px 0 42px rgba(0,0,0,.32);
+    }
+    .side-brand{
+      flex:none;margin-left:4px!important;
+      transition:width .24s ease,background .2s ease!important;
+    }
+    .side-brand:after{
+      content:"Autumn";margin-left:0;max-width:0;opacity:0;overflow:hidden;
+      color:#f0d4b9;font-size:12px;font-weight:700;letter-spacing:.12em;
+      transition:max-width .2s ease,opacity .16s ease,margin .2s ease;
+    }
+    .side-nav:hover .side-brand:after,.side-nav:focus-within .side-brand:after{
+      max-width:100px;opacity:1;margin-left:10px;
+    }
+    .side-nav:hover .side-brand,.side-nav:focus-within .side-brand{
+      width:calc(100% - 8px)!important;display:flex;align-items:center;
+      justify-content:flex-start;padding:0 10px;
+    }
+    .side-tab{
+      flex:none!important;width:100%!important;min-height:46px!important;
+      display:flex!important;flex-direction:row!important;align-items:center!important;
+      justify-content:flex-start!important;gap:13px!important;
+      padding:0 12px!important;margin:0!important;border:1px solid transparent!important;
+      font-size:12px!important;letter-spacing:.015em!important;text-align:left;
+      transition:background .18s ease,border-color .18s ease,color .18s ease!important;
+    }
+    .side-tab .nav-icon{
+      flex:none;width:20px;text-align:center;font-size:20px!important;
+    }
+    .side-tab span:not(.nav-icon){
+      display:block!important;max-width:0;opacity:0;overflow:hidden;
+      font-size:12px;line-height:1.2;
+      transition:max-width .2s ease,opacity .16s ease;
+    }
+    .side-nav:hover .side-tab span:not(.nav-icon),
+    .side-nav:focus-within .side-tab span:not(.nav-icon){
+      max-width:110px;opacity:1;
+    }
+    .side-tab.active{box-shadow:inset 3px 0 #d18a55!important}
+    @media(max-width:600px){
+      .side-nav{width:54px!important;min-width:54px!important;padding:12px 5px!important}
+      .side-nav:hover,.side-nav:focus-within{width:176px!important;min-width:176px!important}
+      .side-tab{min-height:44px!important}
+    }
+
+    /* A quieter, more deliberate Autumn AI workspace */
+    .ai-workspace{
+      isolation:isolate;
+      overflow:hidden;
+      background:
+        radial-gradient(ellipse at 76% 13%,rgba(177,91,43,.17),transparent 34%),
+        linear-gradient(145deg,#211a16 0%,#171311 54%,#100e0d 100%)!important;
+    }
+    .ai-workspace:before{
+      content:"";position:absolute;z-index:-1;top:7%;right:9%;
+      width:clamp(145px,19vw,255px);aspect-ratio:1;border-radius:50%;
+      background:
+        radial-gradient(ellipse at 65% 38%,rgba(132,67,36,.18) 0 7%,transparent 8%),
+        radial-gradient(ellipse at 36% 66%,rgba(132,67,36,.14) 0 10%,transparent 11%),
+        radial-gradient(circle at 34% 28%,#ffd99f 0%,#f5b96f 43%,#dc8747 73%,#9f512e 100%);
+      box-shadow:0 0 45px rgba(225,130,64,.22),0 0 130px rgba(196,91,42,.13);
+      opacity:.23;pointer-events:none;
+    }
+    .ai-workspace:after{
+      content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;
+      background:linear-gradient(180deg,rgba(13,10,9,.04),rgba(13,10,9,.28));
+    }
+    .ai-top,.ai-main{position:relative;z-index:1}
+    .ai-top{
+      background:rgba(25,20,17,.62)!important;
+      border-bottom:1px solid rgba(231,196,164,.11)!important;
+      backdrop-filter:blur(18px);
+    }
+    .ai-mark,.ai-welcome-mark{
+      border:1px solid rgba(231,153,91,.28)!important;
+      background:linear-gradient(145deg,rgba(190,111,62,.2),rgba(72,43,29,.22))!important;
+      box-shadow:0 8px 32px rgba(0,0,0,.16);
+    }
+    .ai-title{font-size:15px;letter-spacing:-.015em}
+    .ai-subtitle{color:rgba(237,219,201,.58)!important}
+    .ai-main{width:min(960px,100%);padding:30px clamp(16px,4vw,42px) 20px!important}
+    .ai-welcome{max-width:560px}
+    .ai-welcome h2{font-size:clamp(23px,3vw,29px)!important;font-weight:600!important;letter-spacing:-.045em!important}
+    .ai-welcome p{font-size:12px;line-height:1.8}
+    .ai-messages{gap:20px;padding:10px 3px 26px}
+    .ai-message{max-width:90%;gap:12px}
+    .ai-avatar{width:32px;height:32px;border:1px solid rgba(231,196,164,.1);border-radius:11px}
+    .ai-bubble{
+      padding:13px 17px!important;border-radius:5px 15px 15px 15px!important;
+      background:rgba(39,31,26,.88)!important;
+      border:1px solid rgba(231,196,164,.12)!important;
+      box-shadow:0 8px 24px rgba(0,0,0,.1);
+      font-size:13px;line-height:1.75;
+    }
+    .ai-message.user .ai-bubble{
+      background:rgba(112,66,39,.38)!important;
+      border-color:rgba(231,153,91,.2)!important;
+      border-radius:15px 5px 15px 15px!important;
+    }
+    .ai-model-attribution{color:rgba(237,219,201,.48)!important;font-size:10px}
+    .ai-compose-wrap{border-top-color:rgba(231,196,164,.1)!important;padding-top:15px}
+    .ai-compose{
+      border-radius:15px!important;
+      background:rgba(37,29,24,.94)!important;
+      border:1px solid rgba(231,196,164,.17)!important;
+      box-shadow:0 14px 42px rgba(0,0,0,.2)!important;
+      padding:11px 12px 11px 17px!important;
+    }
+    .ai-compose:focus-within{border-color:rgba(231,153,91,.48)!important;box-shadow:0 0 0 3px rgba(190,111,62,.07)!important}
+    #aiAttach{background:rgba(190,111,62,.13)!important;border-color:rgba(231,153,91,.17)!important}
+    #aiSend{box-shadow:0 5px 18px rgba(183,91,42,.2);transition:filter .18s,transform .18s}
+    #aiSend:hover{filter:brightness(1.08);transform:translateY(-1px)}
+    .ai-footnote{color:rgba(237,219,201,.38)!important}
+    @media(max-width:600px){
+      .ai-workspace:before{top:10%;right:-4%;width:175px;opacity:.2}
+      .ai-top{padding:0 13px!important}
+      .ai-main{padding:18px 12px 12px!important}
+      .ai-message{max-width:97%}
+    }
+
   </style>
 </head>
 <body>
@@ -277,7 +408,7 @@
 
   <nav class="side-nav" aria-label="Autumn sections">
     <div class="side-brand" aria-label="Autumn">A</div>
-    <button class="side-tab active" id="navBrowser" type="button" aria-current="page"><span class="nav-icon">⌂</span><span>Browser</span></button>
+    <button class="side-tab active" id="navBrowser" type="button" aria-current="page"><span class="nav-icon">⌂</span><span>Home</span></button>
     <button class="side-tab" id="navAI" type="button"><span class="nav-icon">✳</span><span>AI</span></button>
     <div class="side-spacer"></div>
     <button class="side-tab" id="navSettings" type="button"><span class="nav-icon">⚙</span><span>Settings</span></button>
