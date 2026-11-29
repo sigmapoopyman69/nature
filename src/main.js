@@ -1032,7 +1032,7 @@ chatAuthForm.addEventListener("submit", async event => {
     await connectChatSocket();
     await loadChatConversation();
   } catch (error) {
-    chatAuthStatus.textContent = chatErrorText(error);
+    document.getElementById("chatTopSubtitle").textContent = chatErrorText(error);
   } finally {
     chatAuthSubmit.disabled = false;
   }
@@ -1264,7 +1264,7 @@ document.getElementById("chatFriendForm").addEventListener("submit", async event
   try {
     await chatRequest("/friends/request", { method: "POST", body: JSON.stringify({ username }) });
     input.value = "";
-    chatAuthStatus.textContent = "Friend request sent.";
+    document.getElementById("chatTopSubtitle").textContent = "Friend request sent.";
     await loadChatFriends();
   } catch (error) {
     chatAuthStatus.textContent = chatErrorText(error);
@@ -1286,6 +1286,14 @@ fetch(CHAT_API + "/count", { cache: "no-store", credentials: "omit" })
     const count = Number(data.onlineCount) || 0;
     onlineCountElement.textContent = count + (count === 1 ? " person using Autumn Chat" : " people using Autumn Chat");
   }).catch(() => { onlineCountElement.textContent = "Autumn Chat community"; });
+setInterval(() => {
+  fetch(CHAT_API + "/count", { cache: "no-store", credentials: "omit" })
+    .then(response => response.json())
+    .then(data => {
+      const count = Number(data.onlineCount) || 0;
+      onlineCountElement.textContent = count + (count === 1 ? " person using Autumn Chat" : " people using Autumn Chat");
+    }).catch(() => {});
+}, 20000);
 
 
 aiModel.addEventListener("change", () => {
