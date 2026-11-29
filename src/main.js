@@ -409,6 +409,23 @@ function saveAIConversation() {
   }
 }
 
+function renderAIText(element, content) {
+  element.replaceChildren();
+  const pattern = /\*\*([^*\n]+)\*\*/g;
+  let cursor = 0;
+  let match;
+  while ((match = pattern.exec(content)) !== null) {
+    if (match.index > cursor) {
+      element.append(document.createTextNode(content.slice(cursor, match.index)));
+    }
+    const strong = document.createElement("strong");
+    strong.textContent = match[1];
+    element.append(strong);
+    cursor = pattern.lastIndex;
+  }
+  if (cursor < content.length) element.append(document.createTextNode(content.slice(cursor)));
+}
+
 function addAIMessage(role, content, isError = false, model = null, images = []) {
   const row = document.createElement("div");
   row.className = "ai-message " + role + (isError ? " error" : "");
@@ -417,9 +434,12 @@ function addAIMessage(role, content, isError = false, model = null, images = [])
   avatar.className = "ai-avatar";
   avatar.textContent = role === "user" ? "You" : "✳";
 
+  const messageContent = document.createElement("div");
+  messageContent.className = "ai-message-content";
   const bubble = document.createElement("div");
   bubble.className = "ai-bubble";
-  bubble.textContent = content;
+  if (role === "assistant" && !isError) renderAIText(bubble, content);
+  else bubble.textContent = content;
 
   if (role === "user" && images.length) {
     const imageStrip = document.createElement("div");
@@ -433,15 +453,15 @@ function addAIMessage(role, content, isError = false, model = null, images = [])
     bubble.append(imageStrip);
   }
 
+  messageContent.append(bubble);
   if (role === "assistant" && model) {
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
-    const option = [...aiModel.options].find(item => item.value === model);
-    attribution.textContent = "Model: " + (option?.text || model);
-    bubble.append(attribution);
+    attribution.textContent = model === "coder" ? "Autumn Coder" : "Autumn Scholar";
+    messageContent.append(attribution);
   }
 
-  row.append(avatar, bubble);
+  row.append(avatar, messageContent);
   aiMessagesEl.append(row);
   aiMessagesEl.scrollTop = aiMessagesEl.scrollHeight;
   return row;
@@ -668,6 +688,25 @@ function renderAIPendingImages() {
   }
 }
 
+async function queueAIImages(files) {
+  if (!files.length) return;
+  if (aiPendingImages.length + files.length > 3) {
+    aiStatus.textContent = "You can attach up to 3 images per message.";
+    return;
+  }
+  aiAttach.disabled = true;
+  aiStatus.textContent = "Preparing image" + (files.length > 1 ? "s" : "") + "...";
+  try {
+    for (const file of files) aiPendingImages.push(await compressAIImage(file));
+    renderAIPendingImages();
+    aiStatus.textContent = "Images ready · Autumn Scholar";
+  } catch (error) {
+    aiStatus.textContent = error.message || "Could not read that image.";
+  } finally {
+    aiAttach.disabled = false;
+  }
+}
+
 async function compressAIImage(file) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     throw new Error("Choose a JPG, PNG, or WebP image.");
@@ -704,22 +743,23 @@ aiAttach.addEventListener("click", () => {
 aiImageInput.addEventListener("change", async () => {
   const files = Array.from(aiImageInput.files || []);
   aiImageInput.value = "";
-  if (!files.length) return;
-  if (aiPendingImages.length + files.length > 3) {
-    aiStatus.textContent = "You can attach up to 3 images per message.";
-    return;
+  await queueAIImages(files);
+});
+
+// Paste screenshots or copied images directly into the chat composer.
+aiInput.addEventListener("paste", event => {
+  const items = Array.from(event.clipboardData?.items || []);
+  const images = items
+    .filter(item => item.kind === "file" && item.type.startsWith("image/"))
+    .map(item => item.getAsFile())
+    .filter(Boolean);
+  if (!images.length) return;
+  event.preventDefault();
+  if (aiModel.value !== "scholar") {
+    aiModel.value = "scholar";
+    aiStatus.textContent = "Pasted images use Autumn Scholar. Switched assistants.";
   }
-  aiAttach.disabled = true;
-  aiStatus.textContent = "Preparing image" + (files.length > 1 ? "s" : "") + "...";
-  try {
-    for (const file of files) aiPendingImages.push(await compressAIImage(file));
-    renderAIPendingImages();
-    aiStatus.textContent = "Images ready · Autumn Scholar";
-  } catch (error) {
-    aiStatus.textContent = error.message || "Could not read that image.";
-  } finally {
-    aiAttach.disabled = false;
-  }
+  queueAIImages(images);
 });
 
 aiInput.addEventListener("keydown", event => {
@@ -789,11 +829,11 @@ aiForm.addEventListener("submit", async event => {
     const actualModel = data.assistant || data.model || aiModel.value;
     const modelOption = [...aiModel.options].find(option => option.value === actualModel);
     const modelLabel = modelOption?.text || actualModel;
-    pending.querySelector(".ai-bubble").textContent = data.text;
+    renderAIText(pending.querySelector(".ai-bubble"), data.text);
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
-    attribution.textContent = "Model: " + modelLabel;
-    pending.querySelector(".ai-bubble").append(attribution);
+    attribution.textContent = actualModel === "coder" ? "Autumn Coder" : "Autumn Scholar";
+    pending.querySelector(".ai-message-content").append(attribution);
     aiConversation.push({ role: "assistant", content: data.text, model: actualModel });
     saveAIConversation();
     aiStatus.textContent = "Reply complete · " + modelLabel;
