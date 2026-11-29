@@ -1885,9 +1885,12 @@ aiForm.addEventListener("submit", async event => {
           pending.querySelector(".ai-message-content").append(late);
         }
         if (backupTask) await backupTask;
-        if (!backupFinished && !finalText.trim()) {
+        if (!backupFinished && !finalText.trim() && !backupTask) {
           throw new Error("The backup model did not complete and Gemini did not return a response.");
         }
+      } else if (switchPromptShown && !streamDone) {
+        // The user dismissed the switch offer after Gemini failed; keep the
+        // explanatory message in the chat instead of replacing it with an error.
       } else if (!streamDone || !finalText.trim()) {
         throw new Error("Autumn AP's response stream ended before completion.");
       }
