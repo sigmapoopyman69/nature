@@ -1843,10 +1843,16 @@ aiForm.addEventListener("submit", async event => {
           if (!backupChosen) bubble.textContent = finalText;
           aiStatus.textContent = "Autumn AP is responding…";
         } else if (eventData.type === "offer_switch") {
-          switchPromptShown = true;
-          showBackupPrompt(eventData.reason, eventData.retryable !== false);
+          if (!backupChosen) {
+            switchPromptShown = true;
+            showBackupPrompt(eventData.reason, eventData.retryable !== false);
+          }
         } else if (eventData.type === "done") {
           streamDone = true;
+          if (!backupChosen) {
+            switchPromptShown = false;
+            pending.querySelector(".ai-backup-choice")?.remove();
+          }
           if (typeof eventData.text === "string") finalText = eventData.text;
           data = eventData;
         } else if (eventData.type === "error") {
