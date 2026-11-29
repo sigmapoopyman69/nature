@@ -23,6 +23,11 @@ let controller = null;
 let frame = null;
 let bootPromise = null;
 let keepalive = null;
+let browserTabs = [];
+let activeBrowserTabId = null;
+let nextBrowserTabId = 1;
+const browserViews = document.getElementById("browserViews");
+const browserTabBar = document.getElementById("browserTabBar");
 
 // Stateless URL-safe Base64 codec. Keeping this pure (no sessionStorage) means
 // Scramjet can use the same encode/decode functions in windows and workers.
@@ -116,17 +121,42 @@ function loadScript(src) {
 }
 
 function waitForServiceWorkerControl(registration) {
-  if (navigator.serviceWorker.controller) return Promise.resolve(navigator.serviceWorker.controller);
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      navigator.serviceWorker.removeEventListener("controllerchange", changed);
-      reject(new Error("service worker did not take control. Reload Autumn and try again."));
-    }, 12000);
-    function changed() {
+    let settled = false;
+    const finish = (worker, error = null) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timeout);
-      resolve(navigator.serviceWorker.controller || registration.active);
-    }
-    navigator.serviceWorker.addEventListener("controllerchange", changed, { once: true });
+      navigator.serviceWorker.removeEventListener("controllerchange", changed);
+      registration.removeEventListener("updatefound", check);
+      registration.installing?.removeEventListener("statechange", check);
+      registration.waiting?.removeEventListener("statechange", check);
+      registration.active?.removeEventListener("statechange", check);
+      if (error) reject(error);
+      else resolve(worker);
+    };
+    const check = () => {
+      // The listener is installed before this check, closing the first-load
+      // race where controllerchange could fire between a check and subscription.
+      if (navigator.serviceWorker.controller) {
+        finish(navigator.serviceWorker.controller);
+      } else if (registration.active?.state === "activated" &&
+                 navigator.serviceWorker.controller) {
+        finish(navigator.serviceWorker.controller);
+      }
+    };
+    const changed = () => check();
+    const timeout = setTimeout(() => {
+      finish(null, new Error("Scramjet service worker did not take control within 20 seconds. Check that /nature/sw.js loads successfully, then retry."));
+    }, 20000);
+
+    navigator.serviceWorker.addEventListener("controllerchange", changed);
+    registration.addEventListener("updatefound", check);
+    registration.installing?.addEventListener("statechange", check);
+    registration.waiting?.addEventListener("statechange", check);
+    registration.active?.addEventListener("statechange", check);
+    check();
+    queueMicrotask(check);
   });
 }
 
@@ -266,18 +296,8 @@ async function initializeRuntime() {
 
     await controller.wait();
 
-    // Cache fetched subresources (including image assets) and keep Autumn's
-    // address bar synchronized with in-page navigation.
-    frame = controller.createFrame(browserFrame, {
-      plugins: [
-        new HistoryCompatibilityPlugin(),
-        new UrlMetadataCodecPlugin(),
-        new ScramjetUtils.UrlWatcherPlugin(url => {
-          browserAddress.value = url;
-        }),
-        new ScramjetUtils.HttpCachePlugin()
-      ]
-    });
+    // Each browser tab receives its own Scramjet frame while sharing this
+    // single controller and authenticated Wisp transport.
 
     // The service worker's in-memory frame table can be lost when the browser
     // suspends it. Ping the actual active worker every 15 seconds; use the
@@ -304,31 +324,132 @@ async function initializeRuntime() {
   }
 }
 
-async function navigate(value) {
+function renderBrowserTabs() {
+  browserTabBar.replaceChildren();
+  for (const tab of browserTabs) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "browser-tab" + (tab.id === activeBrowserTabId ? " active" : "");
+    button.title = tab.url || "New tab";
+    const label = document.createElement("span");
+    label.className = "browser-tab-label";
+    label.textContent = tab.title || "New tab";
+    const close = document.createElement("span");
+    close.className = "browser-tab-close";
+    close.textContent = "×";
+    close.setAttribute("role", "button");
+    close.setAttribute("aria-label", "Close tab");
+    close.addEventListener("click", event => {
+      event.stopPropagation();
+      closeBrowserTab(tab.id);
+    });
+    button.append(label, close);
+    button.addEventListener("click", () => activateBrowserTab(tab.id));
+    browserTabBar.append(button);
+    tab.button = button;
+  }
+}
+
+function createBrowserTab() {
+  const id = nextBrowserTabId++;
+  const iframe = id === 1 && browserFrame.parentElement === browserViews
+    ? browserFrame
+    : document.createElement("iframe");
+  iframe.className = "browser-tab-frame";
+  iframe.title = "Autumn browser tab";
+  iframe.setAttribute("allow", "autoplay; fullscreen; picture-in-picture; encrypted-media");
+  iframe.setAttribute("allowfullscreen", "");
+  if (iframe !== browserFrame) browserViews.append(iframe);
+  const tab = { id, element: iframe, frame: null, url: "", title: "New tab" };
+  browserTabs.push(tab);
+  activateBrowserTab(id);
+  renderBrowserTabs();
+  return tab;
+}
+
+function activateBrowserTab(id) {
+  const tab = browserTabs.find(item => item.id === id);
+  if (!tab) return;
+  activeBrowserTabId = id;
+  frame = tab.frame;
+  for (const item of browserTabs) {
+    item.element.hidden = item.id !== id;
+  }
+  browserAddress.value = tab.url || "";
+  browserStatus.textContent = tab.url
+    ? "open · " + new URL(tab.url).hostname
+    : "new tab · search or enter a website";
+  renderBrowserTabs();
+}
+
+function closeBrowserTab(id) {
+  const index = browserTabs.findIndex(item => item.id === id);
+  if (index < 0) return;
+  const [tab] = browserTabs.splice(index, 1);
+  tab.element.remove();
+  if (!browserTabs.length) {
+    activeBrowserTabId = null;
+    frame = null;
+    browserShell.hidden = true;
+    browserShell.dataset.hasNavigated = "false";
+    document.querySelector("body > main").hidden = false;
+    return;
+  }
+  if (activeBrowserTabId === id) {
+    activateBrowserTab(browserTabs[Math.min(index, browserTabs.length - 1)].id);
+  } else {
+    renderBrowserTabs();
+  }
+}
+
+function createFrameForTab(tab) {
+  const ScramjetUtils = window.$scramjetUtils;
+  tab.frame = controller.createFrame(tab.element, {
+    plugins: [
+      new HistoryCompatibilityPlugin(),
+      new UrlMetadataCodecPlugin(),
+      new ScramjetUtils.UrlWatcherPlugin(url => {
+        tab.url = url;
+        try { tab.title = new URL(url).hostname; } catch {}
+        if (tab.id === activeBrowserTabId) browserAddress.value = url;
+        renderBrowserTabs();
+      }),
+      new ScramjetUtils.HttpCachePlugin()
+    ]
+  });
+  if (tab.id === activeBrowserTabId) frame = tab.frame;
+  return tab.frame;
+}
+
+async function navigate(value, tab = null) {
   try {
     const target = normalizeTarget(value);
     browserShell.dataset.hasNavigated = "true";
     browserShell.hidden = false;
-    document.querySelector("main").hidden = true;
+    document.querySelector("body > main").hidden = true;
+    if (!tab) tab = browserTabs.find(item => item.id === activeBrowserTabId) || createBrowserTab();
+    activateBrowserTab(tab.id);
+    tab.url = target;
+    tab.title = new URL(target).hostname;
     browserAddress.value = target;
-    browserStatus.textContent = "starting autumn browser...";
+    browserStatus.textContent = "starting Autumn browser...";
+    renderBrowserTabs();
     await initializeRuntime();
+    if (!tab.frame) createFrameForTab(tab);
+    frame = tab.frame;
     browserStatus.textContent = "routing " + new URL(target).hostname + " through Scramjet...";
-    if (!frame || frame.element !== browserFrame) {
-      throw new Error("Scramjet did not attach its browsing frame to Autumn's browser workspace.");
-    }
 
     // Frame.go() must rewrite the destination to this frame's private Scramjet route.
     // Never fall back to assigning the destination URL directly to the top-level page.
-    frame.go(new URL(target).href);
+    tab.frame.go(target);
 
-    const routedUrl = new URL(frame.element.src, location.href);
-    const framePrefix = new URL(frame.prefix, location.href).pathname;
+    const routedUrl = new URL(tab.element.src, location.href);
+    const framePrefix = new URL(tab.frame.prefix, location.href).pathname;
     if (routedUrl.origin !== location.origin || !routedUrl.pathname.startsWith(framePrefix)) {
       throw new Error("Scramjet did not create an Autumn-routed URL. The page was not opened directly.");
     }
 
-    browserStatus.textContent = "opening " + new URL(target).hostname + " inside autumn...";
+    browserStatus.textContent = "opening " + new URL(target).hostname + " inside Autumn...";
   } catch (error) {
     browserShell.hidden = false;
     browserStatus.textContent = "could not open page: " + error.message;
@@ -336,8 +457,18 @@ async function navigate(value) {
   }
 }
 
+document.getElementById("browserNewTab").addEventListener("click", () => {
+  const tab = createBrowserTab();
+  browserShell.hidden = false;
+  browserShell.dataset.hasNavigated = "true";
+  document.querySelector("body > main").hidden = true;
+  browserAddress.focus();
+  browserStatus.textContent = "new tab · search or enter a website";
+});
+
 form.addEventListener("submit", event => {
   event.preventDefault();
+  if (!browserTabs.length) createBrowserTab();
   navigate(address.value);
 });
 browserForm.addEventListener("submit", event => {
@@ -349,7 +480,11 @@ document.getElementById("browserBack").addEventListener("click", () => frame?.ba
 document.getElementById("browserForward").addEventListener("click", () => frame?.forward?.());
 document.getElementById("browserReload").addEventListener("click", () => frame?.reload?.());
 document.getElementById("browserHome").addEventListener("click", () => navigate("https://search.brave.com"));
-document.getElementById("browserClose").addEventListener("click", () => { browserShell.hidden = true; browserShell.dataset.hasNavigated = "false"; document.querySelector("main").hidden = false; });
+document.getElementById("browserClose").addEventListener("click", () => {
+  browserShell.hidden = true;
+  browserShell.dataset.hasNavigated = "false";
+  document.querySelector("body > main").hidden = false;
+});
 document.querySelectorAll("[data-url]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.url)));
 
 const goto = new URL(location.href).searchParams.get("goto");
