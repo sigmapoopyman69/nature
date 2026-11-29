@@ -124,6 +124,39 @@ async function readAIRequest(req, maxBytes = 8 * 1024 * 1024) {
   }
 }
 
+
+async function requestOpenRouterCompletion(model, system, messages) {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw new Error("OpenRouter is not configured (missing OPENROUTER_API_KEY).");
+
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": FRONTEND_ORIGIN,
+      "X-Title": "Autumn AI"
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "system", content: system }, ...messages],
+      max_tokens: 1200,
+      stream: false
+    }),
+    signal: AbortSignal.timeout(90000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = result?.error?.message || result?.message || "OpenRouter request failed.";
+    throw new Error(`OpenRouter HTTP ${response.status}: ${String(detail).slice(0, 240)}`);
+  }
+  const text = result?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) {
+    throw new Error("OpenRouter returned an empty response.");
+  }
+  return text;
+}
+
 async function handleAIChat(req, res) {
   if (req.headers.origin !== FRONTEND_ORIGIN) {
     return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
@@ -204,9 +237,184 @@ async function handleAIChat(req, res) {
         content: [{ type: "text", text: message.content }]
       }));
 
-      const requestStartedAt = Date.now();
-      let firstTextAt = null;
-      console.log("[AUTUMN AI] Request:", gemini.name, gemini.model);
+
+      // Autumn AP streams Gemini first, but switches to Gemma if Gemini fails
+      // or produces no user-visible text within the first 10 seconds.
+      if (assistantId === "gemini-ap") {
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive",
+          "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
+          "Vary": "Origin",
+          "X-Accel-Buffering": "no"
+        });
+        res.flushHeaders?.();
+
+        const sendStreamEvent = event => {
+          if (!res.destroyed && !res.writableEnded) {
+            res.write("data: " + JSON.stringify(event) + "\n\n");
+          }
+        };
+        const finishWithBackup = async reason => {
+          if (res.destroyed || res.writableEnded) return;
+          console.log("[AUTUMN AI] Switching Autumn AP to Gemma backup:", reason);
+          sendStreamEvent({ type: "status", text: "Switching backend model…" });
+          try {
+            const backupText = await requestOpenRouterCompletion(
+              "google/gemma-4-31b-it:free",
+              gemini.system,
+              messages
+            );
+            sendStreamEvent({
+              type: "done",
+              text: backupText,
+              model: assistantId,
+              assistant: assistantId,
+              model_id: "google/gemma-4-31b-it:free",
+              model_label: "Autumn AP · Gemma 4 backup",
+              provider: "openrouter"
+            });
+          } catch (backupError) {
+            console.error("[AUTUMN AI] Gemma backup failed:", backupError?.message || backupError);
+            sendStreamEvent({
+              type: "error",
+              error: "Autumn AP and its backup model are currently unavailable.",
+              details: String(backupError?.message || backupError).slice(0, 240)
+            });
+          }
+          if (!res.destroyed && !res.writableEnded) res.end();
+        };
+
+        let upstream;
+        const requestStartedAt = Date.now();
+        console.log("[AUTUMN AI] Request:", gemini.name, gemini.model);
+        try {
+          upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+            method: "POST",
+            headers: {
+              "x-goog-api-key": geminiKey,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              model: gemini.model,
+              system_instruction: gemini.system,
+              input,
+              store: false,
+              stream: true,
+              generation_config: {
+                max_output_tokens: 1200,
+                thinking_level: "low"
+              }
+            }),
+            signal: AbortSignal.timeout(10000)
+          });
+        } catch (error) {
+          await finishWithBackup(error?.name === "TimeoutError" ? "Gemini took over 10 seconds to start." : (error?.message || "Gemini request failed."));
+          return;
+        }
+
+        if (!upstream.ok) {
+          const failure = await upstream.json().catch(() => ({}));
+          const providerMessage = failure?.error?.message || failure?.message || "Gemini API request failed";
+          await finishWithBackup(`Gemini HTTP ${upstream.status}: ${String(providerMessage).slice(0, 200)}`);
+          return;
+        }
+        if (!upstream.body) {
+          await finishWithBackup("Gemini did not provide a response stream.");
+          return;
+        }
+
+        const reader = upstream.body.getReader();
+        const decoder = new TextDecoder();
+        const firstTextDeadline = requestStartedAt + 10000;
+        let buffer = "";
+        let streamedText = "";
+        let completed = false;
+        let timedOut = false;
+
+        const processSSEBlock = block => {
+          const data = block.split(/\r?\n/)
+            .filter(line => line.startsWith("data:"))
+            .map(line => line.slice(5).trim())
+            .join("\n");
+          if (!data || data === "[DONE]") return;
+          let event;
+          try { event = JSON.parse(data); } catch { return; }
+          if (event.event_type === "step.delta" &&
+              event.delta?.type === "text" &&
+              typeof event.delta.text === "string") {
+            streamedText += event.delta.text;
+            sendStreamEvent({ type: "delta", text: event.delta.text });
+          } else if (event.event_type === "interaction.completed") {
+            completed = event.interaction?.status === "completed";
+          }
+        };
+
+        try {
+          while (true) {
+            let next;
+            if (!streamedText) {
+              const remaining = firstTextDeadline - Date.now();
+              if (remaining <= 0) {
+                timedOut = true;
+                break;
+              }
+              let timer;
+              const timeoutPromise = new Promise(resolve => {
+                timer = setTimeout(() => resolve({ timedOut: true }), remaining);
+              });
+              next = await Promise.race([reader.read(), timeoutPromise]);
+              clearTimeout(timer);
+              if (next?.timedOut) {
+                timedOut = true;
+                await reader.cancel().catch(() => {});
+                break;
+              }
+            } else {
+              next = await reader.read();
+            }
+            if (next.done) break;
+            buffer += decoder.decode(next.value, { stream: true });
+            const blocks = buffer.split(/\r?\n\r?\n/);
+            buffer = blocks.pop() || "";
+            for (const block of blocks) processSSEBlock(block);
+            if (res.destroyed) {
+              await reader.cancel().catch(() => {});
+              return;
+            }
+          }
+          buffer += decoder.decode();
+          if (buffer.trim() && !timedOut) processSSEBlock(buffer);
+        } catch (streamError) {
+          console.error("[AUTUMN AI] Gemini stream failed:", streamError?.message || streamError);
+          await reader.cancel().catch(() => {});
+          await finishWithBackup(streamError?.message || "Gemini stream failed.");
+          return;
+        }
+
+        if (timedOut || !streamedText.trim() || !completed) {
+          await reader.cancel().catch(() => {});
+          await finishWithBackup(timedOut
+            ? "Gemini did not produce text within 10 seconds."
+            : "Gemini returned an empty or incomplete response.");
+          return;
+        }
+
+        console.log("[AUTUMN AI] Gemini stream completed in", Date.now() - requestStartedAt, "ms");
+        sendStreamEvent({
+          type: "done",
+          text: streamedText,
+          model: assistantId,
+          model_id: gemini.model,
+          assistant: assistantId,
+          model_label: "Autumn AP",
+          provider: "google"
+        });
+        if (!res.destroyed && !res.writableEnded) res.end();
+        return;
+      }
+
       const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
         headers: {
@@ -218,127 +426,14 @@ async function handleAIChat(req, res) {
           system_instruction: gemini.system,
           input,
           store: false,
-          stream: assistantId === "gemini-ap",
+          stream: false,
           generation_config: {
             max_output_tokens: 1200,
-            // Flash defaults to medium thinking; low is faster for everyday chat.
             thinking_level: "low"
           }
         }),
         signal: AbortSignal.timeout(90000)
       });
-
-      // Stream Autumn AP only; Hydrogen retains the existing JSON response path.
-      if (assistantId === "gemini-ap") {
-        if (!upstream.ok) {
-          const failure = await upstream.json().catch(() => ({}));
-          const providerMessage = failure?.error?.message ||
-            (Array.isArray(failure?.errors) ? failure.errors.map(item => item?.message || item?.code).filter(Boolean).join("; ") : "") ||
-            failure?.message || JSON.stringify(failure).slice(0, 300) || "Gemini API request failed";
-          console.error("[AUTUMN AI] Gemini HTTP status:", upstream.status);
-          console.error("[AUTUMN AI] Gemini error:", String(providerMessage).slice(0, 500));
-          return sendJSON(res, 502, {
-            error: "gemini_provider_error",
-            provider_status: upstream.status,
-            details: String(providerMessage).slice(0, 400)
-          }, FRONTEND_ORIGIN);
-        }
-        if (!upstream.body) {
-          return sendJSON(res, 502, { error: "gemini_stream_unavailable" }, FRONTEND_ORIGIN);
-        }
-
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache, no-transform",
-          "Connection": "keep-alive",
-          "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
-          "Vary": "Origin",
-          "X-Accel-Buffering": "no"
-        });
-        res.flushHeaders?.();
-
-        const reader = upstream.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let streamedText = "";
-        let completed = false;
-
-        const sendStreamEvent = event => {
-          if (!res.destroyed && !res.writableEnded) {
-            res.write("data: " + JSON.stringify(event) + "\n\n");
-          }
-        };
-        const processSSEBlock = block => {
-          const data = block.split(/\r?\n/)
-            .filter(line => line.startsWith("data:"))
-            .map(line => line.slice(5).trim())
-            .join("\n");
-          if (!data || data === "[DONE]") return;
-          let event;
-          try { event = JSON.parse(data); } catch { return; }
-
-          if (event.event_type === "step.delta" &&
-              event.delta?.type === "text" &&
-              typeof event.delta.text === "string") {
-            streamedText += event.delta.text;
-            if (firstTextAt === null) {
-              firstTextAt = Date.now();
-              console.log("[AUTUMN AI] First text chunk:", gemini.name,
-                "after", firstTextAt - requestStartedAt, "ms");
-            }
-            sendStreamEvent({ type: "delta", text: event.delta.text });
-          } else if (event.event_type === "interaction.completed") {
-            completed = event.interaction?.status === "completed";
-            const usage = event.interaction?.usage;
-            console.log("[AUTUMN AI] Stream finished:", gemini.name,
-              "total", Date.now() - requestStartedAt, "ms",
-              "thought tokens", usage?.total_thought_tokens ?? "n/a",
-              "output tokens", usage?.total_output_tokens ?? "n/a");
-            if (!completed) sendStreamEvent({
-              type: "error",
-              error: "gemini_interaction_" + (event.interaction?.status || "incomplete")
-            });
-          }
-        };
-
-        try {
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const blocks = buffer.split(/\r?\n\r?\n/);
-            buffer = blocks.pop() || "";
-            for (const block of blocks) processSSEBlock(block);
-            if (res.destroyed) {
-              await reader.cancel().catch(() => {});
-              return;
-            }
-          }
-          buffer += decoder.decode();
-          if (buffer.trim()) processSSEBlock(buffer);
-        } catch (streamError) {
-          console.error("[AUTUMN AI] Gemini stream failed:", streamError?.message || streamError);
-          sendStreamEvent({ type: "error", error: "gemini_stream_failed" });
-        }
-
-        if (!streamedText.trim()) {
-          sendStreamEvent({ type: "error", error: "empty_ai_response" });
-        } else if (completed) {
-          console.log("[AUTUMN AI] Stream completed:", gemini.name);
-          sendStreamEvent({
-            type: "done",
-            text: streamedText,
-            model: assistantId,
-            model_id: gemini.model,
-            assistant: assistantId,
-            provider: "google"
-          });
-        } else {
-          sendStreamEvent({ type: "error", error: "gemini_stream_incomplete" });
-        }
-        if (!res.destroyed && !res.writableEnded) res.end();
-        return;
-      }
 
       const result = await upstream.json().catch(() => ({}));
       if (!upstream.ok || result?.status === "failed") {
@@ -395,6 +490,24 @@ async function handleAIChat(req, res) {
         model_id: gemini.model,
         assistant: assistantId,
         provider: "google"
+      }, FRONTEND_ORIGIN);
+    }
+
+
+    if (assistantId === "coder") {
+      console.log("[AUTUMN AI] Request:", assistant.name, "baidu/ernie-5.5-flash-preview:free");
+      const answer = await requestOpenRouterCompletion(
+        "baidu/ernie-5.5-flash-preview:free",
+        assistant.system,
+        messages
+      );
+      console.log("[AUTUMN AI] Response completed:", assistant.name, "via OpenRouter");
+      return sendJSON(res, 200, {
+        text: answer,
+        model: assistantId,
+        model_id: "baidu/ernie-5.5-flash-preview:free",
+        assistant: assistantId,
+        provider: "openrouter"
       }, FRONTEND_ORIGIN);
     }
 
