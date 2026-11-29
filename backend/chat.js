@@ -101,11 +101,11 @@ export function createChatService(server, frontendOrigin) {
       if (!friendship.length) throw new Error("not_friends");
     }
     const result = await query(
-      "INSERT INTO messages (channel, sender_id, recipient_id, content, created_at) VALUES (?,?,?,?,?)",
+      "INSERT INTO messages (channel, sender_id, recipient_id, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
       [channel, sender.id, recipientId, content, now]
     );
     const message = {
-      id: result?.meta?.last_row_id || null,
+      id: result?.[0]?.id || null,
       channel, senderId: sender.id, sender: sender.username,
       recipientId, content, createdAt: now
     };
@@ -225,10 +225,10 @@ export function createChatService(server, frontendOrigin) {
         const derived = await scrypt(password, salt, 64);
         try {
           const result = await query(
-            "INSERT INTO users (username, password_hash, password_salt, created_at) VALUES (?,?,?,?)",
+            "INSERT INTO users (username, password_hash, password_salt, created_at) VALUES (?,?,?,?) RETURNING id",
             [username, Buffer.from(derived).toString("hex"), salt, Date.now()]
           );
-          const userId = result?.meta?.last_row_id;
+          const userId = result?.[0]?.id;
           if (!userId) throw new Error("account_create_failed");
           const token = await issueSession(userId);
           json(res, 201, { token, user: { id: userId, username } }, frontendOrigin);
