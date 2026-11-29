@@ -574,6 +574,8 @@ const aiImageInput = document.getElementById("aiImageInput");
 const aiAttachments = document.getElementById("aiAttachments");
 let aiPendingImages = [];
 const navBrowser = document.getElementById("navBrowser");
+const navChat = document.getElementById("navChat");
+const chatWorkspace = document.getElementById("chatWorkspace");
 const navMusic = document.getElementById("navMusic");
 const navPlaceholder = document.getElementById("navPlaceholder");
 const musicWorkspace = document.getElementById("musicWorkspace");
@@ -832,15 +834,17 @@ diagButton.addEventListener("click", runBackendDiagnostics);
 // the selected app occupies the full workspace beside the permanent rail.
 function switchApp(app) {
   const isAI = app === "ai";
+  const isChat = app === "chat";
   const isMusic = app === "music";
   const isPlaceholder = app === "placeholder";
   aiWorkspace.hidden = !isAI;
+  chatWorkspace.hidden = !isChat;
   musicWorkspace.hidden = !isMusic;
   placeholderWorkspace.hidden = !isPlaceholder;
-  browserShell.hidden = isAI || isMusic || isPlaceholder || browserShell.dataset.hasNavigated !== "true";
-  document.querySelector("main").hidden = isAI || isMusic || isPlaceholder || browserShell.dataset.hasNavigated === "true";
+  browserShell.hidden = isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated !== "true";
+  document.querySelector("main").hidden = isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated === "true";
 
-  for (const [button, active] of [[navAI,isAI],[navMusic,isMusic],[navPlaceholder,isPlaceholder],[navBrowser,!isAI && !isMusic && !isPlaceholder]]) {
+  for (const [button, active] of [[navAI,isAI],[navChat,isChat],[navMusic,isMusic],[navPlaceholder,isPlaceholder],[navBrowser,!isAI && !isChat && !isMusic && !isPlaceholder]]) {
     button.classList.toggle("active", active);
     button.removeAttribute("aria-current");
     if (active) button.setAttribute("aria-current", "page");
@@ -848,6 +852,7 @@ function switchApp(app) {
   panel.classList.remove("open");
 
   if (isAI) aiInput.focus();
+  if (isChat) openChatApp();
   if (isMusic) openMusicApp();
   if (isPlaceholder) openPlaceholderApp();
 }
@@ -916,6 +921,7 @@ window.addEventListener("message", event => {
 });
 
 navBrowser.addEventListener("click", () => switchApp("browser"));
+navChat.addEventListener("click", () => switchApp("chat"));
 navMusic.addEventListener("click", () => switchApp("music"));
 navPlaceholder.addEventListener("click", () => switchApp("placeholder"));
 navAI.addEventListener("click", () => switchApp("ai"));
@@ -923,6 +929,364 @@ navSettings.addEventListener("click", () => {
   switchApp("browser");
   panel.classList.toggle("open");
 });
+
+
+/* -------------------------------------------------------------------------
+   Autumn Chat client. Authentication tokens are stored locally; passwords
+   are only sent over HTTPS and are hashed with scrypt on the backend.
+--------------------------------------------------------------------------- */
+const CHAT_API = BACKEND_BASE + "/chat";
+const chatAuth = document.getElementById("chatAuth");
+const chatApp = document.getElementById("chatApp");
+const chatAuthForm = document.getElementById("chatAuthForm");
+const chatAuthTitle = document.getElementById("chatAuthTitle");
+const chatAuthSubmit = document.getElementById("chatAuthSubmit");
+const chatAuthSwitch = document.getElementById("chatAuthSwitch");
+const chatAuthStatus = document.getElementById("chatAuthStatus");
+const chatUsername = document.getElementById("chatUsername");
+const chatPassword = document.getElementById("chatPassword");
+const chatMessages = document.getElementById("chatMessages");
+const chatMessageForm = document.getElementById("chatMessageForm");
+const chatMessageInput = document.getElementById("chatMessageInput");
+const chatFriendList = document.getElementById("chatFriendList");
+const onlineCountElement = document.getElementById("onlineCount");
+const chatState = {
+  token: localStorage.getItem("autumn-chat-token") || "",
+  user: null,
+  register: false,
+  socket: null,
+  pingTimer: null,
+  channel: "general",
+  friend: null,
+  friends: [],
+  opening: false
+};
+
+async function chatRequest(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (chatState.token) headers.Authorization = "Bearer " + chatState.token;
+  if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  const response = await fetch(CHAT_API + path, {
+    ...options, headers, cache: "no-store", credentials: "omit",
+    signal: options.signal || AbortSignal.timeout(15000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+  return data;
+}
+
+function chatShowAuth(message = "") {
+  chatAuth.hidden = false;
+  chatApp.hidden = true;
+  chatAuthStatus.textContent = message || "Usernames are public. Never use your real name or share private information.";
+}
+function chatShowApp() {
+  chatAuth.hidden = true;
+  chatApp.hidden = false;
+  document.getElementById("chatMeLabel").textContent = chatState.user.username;
+  document.getElementById("chatRailUsername").textContent = chatState.user.username;
+  document.getElementById("chatAvatar").textContent = chatState.user.username.slice(0,1).toUpperCase();
+}
+function chatErrorText(error) {
+  const labels = {
+    username_format: "Use 3–20 letters, numbers, or underscores for your username.",
+    password_length: "Your password must be between 10 and 128 characters.",
+    username_taken: "That username is already taken.",
+    invalid_credentials: "That username and password combination wasn't recognized.",
+    chat_database_not_configured: "Chat's database isn't connected yet. Finish the database setup before creating an account.",
+    user_not_found: "We couldn't find that username.",
+    friendship_exists: "A friend request or friendship already exists.",
+    not_friends: "You can only DM accepted friends.",
+    message_rate_limited: "Please wait a moment before sending another message.",
+    invalid_message: "Messages must contain 1–1,200 characters."
+  };
+  return labels[error.message] || error.message || "Something went wrong.";
+}
+
+chatAuthSwitch.addEventListener("click", () => {
+  chatState.register = !chatState.register;
+  chatAuthTitle.textContent = chatState.register ? "Create your Autumn account" : "Welcome to Autumn Chat";
+  chatAuthSubmit.textContent = chatState.register ? "Create account" : "Sign in";
+  chatAuthSwitch.textContent = chatState.register ? "Already have an account? Sign in" : "Need an account? Create one";
+  chatPassword.autocomplete = chatState.register ? "new-password" : "current-password";
+  chatAuthStatus.textContent = chatState.register
+    ? "Choose a username that doesn't reveal your real identity. Use a unique password."
+    : "Usernames are public. Never use your real name or share private information.";
+});
+
+chatAuthForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  chatAuthSubmit.disabled = true;
+  chatAuthStatus.textContent = chatState.register ? "Creating account..." : "Signing in...";
+  try {
+    const data = await chatRequest(chatState.register ? "/register" : "/login", {
+      method: "POST",
+      body: JSON.stringify({ username: chatUsername.value.trim(), password: chatPassword.value })
+    });
+    chatState.token = data.token;
+    chatState.user = data.user;
+    localStorage.setItem("autumn-chat-token", data.token);
+    chatPassword.value = "";
+    chatShowApp();
+    await loadChatFriends();
+    await connectChatSocket();
+    await loadChatConversation();
+  } catch (error) {
+    chatAuthStatus.textContent = chatErrorText(error);
+  } finally {
+    chatAuthSubmit.disabled = false;
+  }
+});
+
+async function openChatApp() {
+  if (chatState.opening) return;
+  chatState.opening = true;
+  try {
+    if (!chatState.token) {
+      chatShowAuth();
+      return;
+    }
+    const data = await chatRequest("/me");
+    chatState.user = data.user;
+    chatShowApp();
+    await loadChatFriends();
+    await connectChatSocket();
+    await loadChatConversation();
+  } catch (error) {
+    chatState.token = "";
+    chatState.user = null;
+    localStorage.removeItem("autumn-chat-token");
+    chatShowAuth(error.message === "not_authenticated" ? "Please sign in again." : chatErrorText(error));
+  } finally {
+    chatState.opening = false;
+  }
+}
+
+function chatDisconnect() {
+  if (chatState.pingTimer) clearInterval(chatState.pingTimer);
+  chatState.pingTimer = null;
+  if (chatState.socket) chatState.socket.close();
+  chatState.socket = null;
+}
+
+async function connectChatSocket() {
+  if (!chatState.token || (chatState.socket && chatState.socket.readyState <= WebSocket.OPEN)) return;
+  chatDisconnect();
+  const { ticket } = await chatRequest("/socket-ticket", { method: "POST", body: "{}" });
+  const socketUrl = new URL(CHAT_API + "/ws");
+  socketUrl.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  socketUrl.searchParams.set("ticket", ticket);
+  const socket = new WebSocket(socketUrl.href);
+  chatState.socket = socket;
+  socket.addEventListener("open", () => {
+    chatState.pingTimer = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" }));
+    }, 25000);
+  });
+  socket.addEventListener("message", event => {
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }
+    if (data.type === "ready" || data.type === "presence" || data.type === "pong") {
+      const count = Number(data.onlineCount) || 0;
+      document.getElementById("chatOnlineCount").textContent = count + " online";
+      onlineCountElement.textContent = count + (count === 1 ? " person using Autumn" : " people using Autumn");
+    }
+    if (data.type === "message") {
+      const m = data.message;
+      const sameChannel = chatState.channel && m.channel === chatState.channel;
+      const sameDM = chatState.friend && !m.channel &&
+        ((m.senderId === chatState.friend.id && m.recipientId === chatState.user.id) ||
+         (m.senderId === chatState.user.id && m.recipientId === chatState.friend.id));
+      if (sameChannel || sameDM) appendChatMessage(m);
+    }
+    if (data.type === "error") chatAuthStatus.textContent = chatErrorText(new Error(data.error));
+  });
+  socket.addEventListener("close", () => {
+    if (chatState.pingTimer) clearInterval(chatState.pingTimer);
+    chatState.pingTimer = null;
+    if (chatState.socket === socket) chatState.socket = null;
+  });
+  socket.addEventListener("error", () => {
+    document.getElementById("chatTopSubtitle").textContent = "Connection interrupted · reconnect by reopening Chat";
+  });
+}
+
+function chatDate(timestamp) {
+  try { return new Date(timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  catch { return ""; }
+}
+function appendChatMessage(message) {
+  const empty = chatMessages.querySelector(".chat-empty");
+  if (empty) empty.remove();
+  const row = document.createElement("article");
+  row.className = "chat-message";
+  const avatar = document.createElement("div");
+  avatar.className = "chat-message-avatar";
+  avatar.textContent = String(message.sender || chatState.user.username).slice(0,1).toUpperCase();
+  const body = document.createElement("div");
+  body.className = "chat-message-body";
+  const meta = document.createElement("div");
+  meta.className = "chat-message-meta";
+  const name = document.createElement("span");
+  name.className = "chat-message-name";
+  name.textContent = message.sender || (message.senderId === chatState.user.id ? chatState.user.username : "friend");
+  const time = document.createElement("span");
+  time.className = "chat-message-time";
+  time.textContent = chatDate(message.createdAt);
+  const content = document.createElement("div");
+  content.className = "chat-message-text";
+  content.textContent = message.content;
+  meta.append(name,time);
+  body.append(meta,content);
+  row.append(avatar,body);
+  chatMessages.append(row);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+async function loadChatConversation() {
+  if (!chatState.user) return;
+  const query = chatState.friend ? "?friendId=" + encodeURIComponent(chatState.friend.id) :
+    "?channel=" + encodeURIComponent(chatState.channel);
+  const data = await chatRequest("/messages" + query);
+  chatMessages.replaceChildren();
+  if (!data.messages.length) {
+    const empty = document.createElement("div");
+    empty.className = "chat-empty";
+    empty.textContent = chatState.friend ? "This is the beginning of your conversation." : "Welcome to Autumn Chat. Say hello! 🍂";
+    chatMessages.append(empty);
+  } else {
+    for (const message of data.messages) appendChatMessage(message);
+  }
+  const title = document.getElementById("chatRoomName");
+  const desc = document.getElementById("chatRoomDesc");
+  if (chatState.friend) {
+    title.textContent = "✉ " + chatState.friend.username;
+    desc.textContent = "Private messages · friends only";
+    chatMessageInput.placeholder = "Message " + chatState.friend.username;
+  } else {
+    title.textContent = "# " + chatState.channel;
+    desc.textContent = chatState.channel === "general" ? "A place for everyone to chat." : "For everything that doesn't fit in general.";
+    chatMessageInput.placeholder = "Message #" + chatState.channel;
+  }
+  document.querySelectorAll("[data-chat-channel]").forEach(button => {
+    button.classList.toggle("selected", !chatState.friend && button.dataset.chatChannel === chatState.channel);
+  });
+}
+
+document.querySelectorAll("[data-chat-channel]").forEach(button => {
+  button.addEventListener("click", async () => {
+    chatState.channel = button.dataset.chatChannel;
+    chatState.friend = null;
+    await loadChatConversation();
+  });
+});
+
+chatMessageForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const content = chatMessageInput.value.trim();
+  if (!content || !chatState.user) return;
+  const payload = chatState.friend
+    ? { type: "message", recipientId: chatState.friend.id, content }
+    : { type: "message", channel: chatState.channel, content };
+  chatMessageInput.value = "";
+  try {
+    if (chatState.socket?.readyState === WebSocket.OPEN) {
+      chatState.socket.send(JSON.stringify(payload));
+    } else {
+      const data = await chatRequest("/messages", { method: "POST", body: JSON.stringify(payload) });
+      appendChatMessage(data.message);
+    }
+  } catch (error) {
+    chatAuthStatus.textContent = chatErrorText(error);
+  }
+});
+
+async function loadChatFriends() {
+  if (!chatState.user) return;
+  const data = await chatRequest("/friends");
+  chatState.friends = data.friends || [];
+  chatFriendList.replaceChildren();
+  for (const item of chatState.friends) {
+    const incoming = item.status === "pending" && item.addresseeId === chatState.user.id;
+    const accepted = item.status === "accepted";
+    const row = document.createElement("div");
+    row.className = "chat-friend-row";
+    const name = document.createElement("button");
+    name.className = "chat-friend-open";
+    name.textContent = item.otherUsername;
+    if (accepted) {
+      name.addEventListener("click", async () => {
+        chatState.friend = { id: item.otherId, username: item.otherUsername };
+        await loadChatConversation();
+      });
+    } else {
+      name.disabled = true;
+    }
+    row.append(name);
+    if (incoming) {
+      const accept = document.createElement("button");
+      accept.className = "chat-friend-action";
+      accept.textContent = "Accept";
+      accept.addEventListener("click", async () => {
+        await chatRequest("/friends/respond", { method: "POST", body: JSON.stringify({ requestId: item.requestId, accept: true }) });
+        await loadChatFriends();
+      });
+      const decline = document.createElement("button");
+      decline.className = "chat-friend-action";
+      decline.textContent = "×";
+      decline.title = "Decline request";
+      decline.addEventListener("click", async () => {
+        await chatRequest("/friends/respond", { method: "POST", body: JSON.stringify({ requestId: item.requestId, accept: false }) });
+        await loadChatFriends();
+      });
+      row.append(accept,decline);
+    } else if (!accepted) {
+      const state = document.createElement("span");
+      state.className = "chat-friend-state";
+      state.textContent = "sent";
+      row.append(state);
+    }
+    chatFriendList.append(row);
+  }
+  if (!chatState.friends.length) {
+    const empty = document.createElement("div");
+    empty.className = "chat-friend-state";
+    empty.style.padding = "8px";
+    empty.textContent = "No friends yet";
+    chatFriendList.append(empty);
+  }
+}
+
+document.getElementById("chatFriendForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const input = document.getElementById("chatFriendUsername");
+  const username = input.value.trim();
+  if (!username) return;
+  try {
+    await chatRequest("/friends/request", { method: "POST", body: JSON.stringify({ username }) });
+    input.value = "";
+    chatAuthStatus.textContent = "Friend request sent.";
+    await loadChatFriends();
+  } catch (error) {
+    chatAuthStatus.textContent = chatErrorText(error);
+  }
+});
+document.getElementById("chatRefreshFriends").addEventListener("click", () => loadChatFriends().catch(error => chatAuthStatus.textContent = chatErrorText(error)));
+document.getElementById("chatLogout").addEventListener("click", async () => {
+  try { await chatRequest("/logout", { method: "POST", body: "{}" }); } catch {}
+  chatDisconnect();
+  chatState.token = "";
+  chatState.user = null;
+  localStorage.removeItem("autumn-chat-token");
+  chatShowAuth("You have been signed out.");
+});
+
+fetch(CHAT_API + "/count", { cache: "no-store", credentials: "omit" })
+  .then(response => response.json())
+  .then(data => {
+    const count = Number(data.onlineCount) || 0;
+    onlineCountElement.textContent = count + (count === 1 ? " person using Autumn Chat" : " people using Autumn Chat");
+  }).catch(() => { onlineCountElement.textContent = "Autumn Chat community"; });
+
 
 aiModel.addEventListener("change", () => {
   saveAIConversation();
