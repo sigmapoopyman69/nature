@@ -808,9 +808,11 @@ async function openMusicApp() {
       });
       musicFrame.go("https://soundcloud.com/");
     } catch (error) {
-      musicWorkspace.insertAdjacentHTML("beforeend", "");
       console.error("[Autumn Music]", error);
-      musicFrameElement.src = "https://soundcloud.com/";
+      const message = document.createElement("div");
+      message.className = "music-error";
+      message.textContent = "Autumn Music couldn't start the secure browser frame. Please try again in a moment.";
+      musicWorkspace.replaceChildren(message);
     } finally {
       musicOpenPromise = null;
     }
