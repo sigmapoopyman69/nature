@@ -109,6 +109,15 @@
     .ai-message-content .ai-bubble{max-width:100%}
     .ai-model-attribution{padding:5px 3px 0;color:rgba(237,219,201,.42);font-size:10px;line-height:1.3}
     .ai-bubble strong{font-weight:700;color:#fff0df}
+    .ai-rich-text{white-space:pre-wrap;overflow-wrap:anywhere}
+    .ai-rich-text + .ai-rich-text{margin-top:8px}
+    .ai-code-panel{width:min(100%,760px);margin:10px 0;border:1px solid rgba(231,196,164,.2);border-radius:11px;overflow:hidden;background:#171411}
+    .ai-code-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border-bottom:1px solid rgba(231,196,164,.13);background:#282019;color:#c9a98e;font-size:10px}
+    .ai-code-actions{display:flex;gap:6px}
+    .ai-code-actions button{border:1px solid rgba(231,196,164,.2);border-radius:6px;padding:5px 9px;background:#3a2b21;color:#f0d2b5;font:10px "DM Sans",sans-serif;cursor:pointer}
+    .ai-code-actions button:hover{background:#59402f}
+    .ai-code-panel pre{max-width:100%;margin:0;padding:13px;overflow:auto;color:#f1e4d8;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre}
+    .ai-code-panel code{font:inherit}
     .ai-message.user{align-self:flex-end;flex-direction:row-reverse}
     .ai-avatar{width:29px;height:29px;flex:none;display:grid;place-items:center;border-radius:10px;background:rgba(190,111,62,.17);color:#efb27b;font-size:13px}
     .ai-message.user .ai-avatar{background:rgba(255,235,213,.1);color:#ead9c9}
@@ -703,9 +712,9 @@
       </div>
       <div class="ai-top-actions">
         <select class="ai-model" id="aiModel" aria-label="Choose Autumn assistant">
-          <option value="scholar">Autumn Scholar · Qwen 3.8 27B</option>
-          <option value="gemini-ap">Autumn AP · Gemini 3.8 Flash</option>
-          <option value="coder">Autumn Coder · Qwen 2.5 Coder 32B</option>
+          <option value="scholar">Autumn Scholar</option>
+          <option value="gemini-ap">Autumn AP</option>
+          <option value="coder">Autumn Coder</option>
           <option value="gemini-hydrogen">Gemini Hydrogen</option>
         </select>
         <button class="ai-new" id="aiNewChat" type="button">＋ New chat</button>
