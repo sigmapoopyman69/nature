@@ -460,6 +460,64 @@
       .browser-toolbar button{padding:8px 9px}
     }
 
+
+    .online-count{margin:4px 0 0;color:rgba(237,219,201,.72);font-size:11px;letter-spacing:.04em}
+    .chat-workspace{position:fixed;z-index:26;inset:46px 0 0 64px;background:#171412;color:#f2e8dd;display:flex;flex-direction:column}
+    .chat-workspace[hidden]{display:none}
+    .chat-auth{flex:1;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 70% 15%,rgba(186,104,53,.13),transparent 38%),#171412}
+    .chat-auth-card{width:min(390px,100%);padding:32px;border:1px solid rgba(231,196,164,.13);border-radius:18px;background:rgba(32,26,22,.94);box-shadow:0 20px 70px #0005}
+    .chat-brand-mark{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:rgba(190,111,62,.17);color:#e8a36c;font-size:24px}
+    .chat-auth-card h2{margin:20px 0 7px;font-size:21px;letter-spacing:-.03em}
+    .chat-auth-card>p{font-size:12px;line-height:1.6;color:#bca998;margin:0 0 20px}
+    .chat-auth-card label{display:block;margin:13px 0 6px;color:#d9b99d;font-size:11px}
+    .chat-auth-card input,.chat-add-friend input,.chat-compose input{width:100%;min-width:0;border:1px solid rgba(231,196,164,.15);border-radius:9px;background:#171311;color:#f7eadc;padding:12px;outline:none}
+    .chat-auth-card input:focus,.chat-add-friend input:focus,.chat-compose input:focus{border-color:#d18a55}
+    .chat-primary{width:100%;margin-top:18px;border:0;border-radius:9px;padding:12px;background:linear-gradient(135deg,#e6a064,#c66c3c);color:#21140e;font-weight:700;cursor:pointer}
+    .chat-auth-switch{width:100%;margin-top:12px;border:0;background:transparent;color:#e6a064;font-size:11px;cursor:pointer}
+    .chat-auth-note{margin:15px 0 0!important;font-size:10px!important;color:#a99888!important}
+    .chat-app{height:100%;min-height:0;display:flex;flex-direction:column}
+    .chat-topbar{height:65px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 25px;border-bottom:1px solid rgba(231,196,164,.1);background:#1d1916}
+    .chat-top-title{font-size:15px;font-weight:700}.chat-top-subtitle{margin-top:3px;color:#a99787;font-size:10px}
+    .chat-account{display:flex;align-items:center;gap:9px;color:#cbb8a5;font-size:11px}
+    .chat-online-dot{width:8px;height:8px;border-radius:50%;background:#78b889;box-shadow:0 0 10px #78b88966}
+    .chat-account button{border:1px solid rgba(231,196,164,.15);border-radius:8px;background:#29211b;color:#d9c7b7;padding:8px 10px;font-size:10px;cursor:pointer}
+    .chat-layout{flex:1;min-height:0;display:flex}
+    .chat-rail{width:235px;flex:none;display:flex;flex-direction:column;gap:5px;padding:20px 12px 12px;background:#1b1714;border-right:1px solid rgba(231,196,164,.1)}
+    .chat-section-label,.chat-friends-heading{padding:0 9px 7px;color:#927f6f;font-size:9px;font-weight:700;letter-spacing:.13em}
+    .chat-nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:8px;background:transparent;color:#c7b5a4;text-align:left;padding:10px 11px;font-size:12px;cursor:pointer}
+    .chat-nav-item span{font-size:17px;color:#a88b70}.chat-nav-item:hover{background:#2b211a}.chat-nav-item.selected{background:rgba(190,111,62,.17);color:#f0c59e}
+    .chat-divider{height:1px;margin:12px 4px;border-top:1px solid rgba(231,196,164,.1)}
+    .chat-friends-heading{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px}
+    .chat-friends-heading button{border:0;background:transparent;color:#b99b7e;font-size:17px;cursor:pointer}
+    .chat-add-friend{display:flex;gap:5px;padding:0 4px 8px}
+    .chat-add-friend input{padding:9px;font-size:10px}
+    .chat-add-friend button{width:34px;flex:none;border:0;border-radius:8px;background:#9b603b;color:#fff0df;font-size:18px;cursor:pointer}
+    .chat-friend-list{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:3px}
+    .chat-friend-row{display:flex;align-items:center;gap:7px;padding:6px 5px;border-radius:8px}
+    .chat-friend-row:hover{background:#29211b}
+    .chat-friend-open{flex:1;min-width:0;border:0;background:transparent;color:#d9c7b7;text-align:left;font-size:11px;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+    .chat-friend-action{border:0;border-radius:6px;background:#34271f;color:#d8a477;padding:5px 7px;font-size:9px;cursor:pointer}
+    .chat-friend-state{color:#8f806f;font-size:9px}
+    .chat-rail-footer{display:flex;align-items:center;gap:9px;margin-top:auto;padding:12px 7px 2px;border-top:1px solid rgba(231,196,164,.1);color:#e3d3c4;font-size:11px}
+    .chat-avatar{width:28px;height:28px;display:grid;place-items:center;border-radius:9px;background:#70452d;color:#ffe2c6;font-weight:700}
+    .chat-conversation{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 75% 0%,rgba(135,78,45,.08),transparent 42%),#171412}
+    .chat-conversation-head{height:67px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 25px;border-bottom:1px solid rgba(231,196,164,.1)}
+    .chat-room-name{font-size:14px;font-weight:700}.chat-room-desc{margin-top:4px;color:#998675;font-size:10px}
+    .chat-room-online{color:#8fbd91;font-size:10px}
+    .chat-messages{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:22px 25px}
+    .chat-empty{margin:auto;color:#a99480;font-size:12px;text-align:center}
+    .chat-message{display:flex;gap:10px;align-items:flex-start}
+    .chat-message-avatar{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:9px;background:#34271f;color:#e7ad7b;font-size:11px;font-weight:700}
+    .chat-message-body{min-width:0;flex:1}
+    .chat-message-meta{display:flex;align-items:baseline;gap:9px;margin:1px 0 4px}
+    .chat-message-name{color:#f1d0ad;font-size:11px;font-weight:700}.chat-message-time{color:#857667;font-size:9px}
+    .chat-message-text{color:#ded2c6;font-size:12px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
+    .chat-compose{display:flex;gap:9px;padding:12px 24px 8px}
+    .chat-compose input{padding:13px 15px;font-size:12px}
+    .chat-compose button{width:43px;flex:none;border:0;border-radius:10px;background:linear-gradient(135deg,#e6a064,#c66c3c);color:#21140e;font-size:19px;font-weight:700;cursor:pointer}
+    .chat-compose-hint{padding:0 25px 14px;color:#827366;font-size:9px}
+    @media(max-width:700px){.chat-workspace{inset:44px 0 0 56px}.chat-rail{width:170px;padding:14px 8px}.chat-topbar{padding:0 13px}.chat-conversation-head{padding:0 13px}.chat-messages{padding:16px 13px}.chat-compose{padding:10px 12px 7px}.chat-compose-hint{padding:0 13px 10px}.chat-auth-card{padding:24px}}
+    @media(max-width:470px){.chat-rail{width:130px}.chat-section-label,.chat-friends-heading{font-size:8px}.chat-nav-item{font-size:10px;padding:9px 6px}.chat-add-friend{flex-direction:column}.chat-add-friend button{width:100%}.chat-room-desc{max-width:180px}.chat-account{gap:5px;font-size:9px}.chat-account button{padding:7px}}
   </style>
 </head>
 <body>
@@ -485,6 +543,7 @@
   <nav class="side-nav" aria-label="Autumn sections">
     <div class="side-brand" aria-label="Autumn"><img src="./favicon.svg" alt="" width="25" height="25"></div>
     <button class="side-tab active" id="navBrowser" type="button" aria-current="page"><span class="nav-icon leaf-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M20.5 3.5C12 3.7 5.1 6.2 4 12.1c-.6 3.2 1.6 5.7 4.7 5.4 5.9-.6 9.3-7.2 11.8-14Z" fill="#9b633d" stroke="#d39a65" stroke-width="1.2"/><path d="M3.5 21c3.2-5.5 7.1-8.8 12.4-12" stroke="#e8bd8d" stroke-width="1.3" stroke-linecap="round"/></svg></span><span>Browser</span></button>
+    <button class="side-tab" id="navChat" type="button"><span class="nav-icon" aria-hidden="true">☷</span><span>Chat</span></button>
     <button class="side-tab" id="navMusic" type="button"><span class="nav-icon" aria-hidden="true">♫</span><span>Music</span></button>
     <button class="side-tab" id="navPlaceholder" type="button" aria-label="Placeholder"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.2a1 1 0 0 1 0 1.8l-9.1 5.2a1 1 0 0 1-1.6-.9V5.8Z" fill="currentColor"/></svg></span><span>Movies</span></button>
     <button class="side-tab" id="navAI" type="button"><span class="nav-icon">✳</span><span>AI</span></button>
@@ -507,6 +566,7 @@
         <button class="go" type="submit">explore ↗</button>
       </form>
       <p class="hint" id="status" role="status">choose a search engine and explore the web.</p>
+      <p class="online-count" id="onlineCount">0 people using Autumn</p>
       <div class="quick-links" aria-label="Quick links">
         <button type="button" data-url="https://www.wikipedia.org">wikipedia</button>
         <button type="button" data-url="https://www.youtube.com">youtube</button>
@@ -564,6 +624,49 @@
   <!-- Placeholder lazy app: configure PLACEHOLDER_URL in src/main.js. -->
   <section class="music-workspace placeholder-workspace" id="placeholderWorkspace" hidden aria-label="Placeholder app">
     <iframe id="placeholderFrame" title="Placeholder embedded page" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  </section>
+
+  <section class="chat-workspace" id="chatWorkspace" hidden aria-label="Autumn Chat">
+    <div class="chat-auth" id="chatAuth">
+      <div class="chat-auth-card">
+        <div class="chat-brand-mark">☷</div>
+        <h2 id="chatAuthTitle">Welcome to Autumn Chat</h2>
+        <p>Talk in the community, find friends, and message each other.</p>
+        <form id="chatAuthForm">
+          <label for="chatUsername">Username</label>
+          <input id="chatUsername" name="username" minlength="3" maxlength="20" autocomplete="username" required placeholder="your_username">
+          <label for="chatPassword">Password</label>
+          <input id="chatPassword" name="password" type="password" minlength="10" maxlength="128" autocomplete="current-password" required placeholder="At least 10 characters">
+          <button class="chat-primary" id="chatAuthSubmit" type="submit">Sign in</button>
+        </form>
+        <button class="chat-auth-switch" id="chatAuthSwitch" type="button">Need an account? Create one</button>
+        <p class="chat-auth-note" id="chatAuthStatus" role="status">Usernames are public. Never use your real name or share private information.</p>
+      </div>
+    </div>
+    <div class="chat-app" id="chatApp" hidden>
+      <header class="chat-topbar">
+        <div><div class="chat-top-title">Autumn Chat</div><div class="chat-top-subtitle" id="chatTopSubtitle">Community · 2 channels</div></div>
+        <div class="chat-account"><span class="chat-online-dot"></span><span id="chatMeLabel">signed in</span><button id="chatLogout" type="button">Log out</button></div>
+      </header>
+      <div class="chat-layout">
+        <aside class="chat-rail">
+          <div class="chat-section-label">CHANNELS</div>
+          <button class="chat-nav-item selected" data-chat-channel="general"><span>#</span> general</button>
+          <button class="chat-nav-item" data-chat-channel="off-topic"><span>#</span> off-topic</button>
+          <div class="chat-divider"></div>
+          <div class="chat-friends-heading"><span>FRIENDS</span><button id="chatRefreshFriends" type="button" title="Refresh friends">↻</button></div>
+          <form class="chat-add-friend" id="chatFriendForm"><input id="chatFriendUsername" maxlength="20" placeholder="Find username..." aria-label="Find a friend by username"><button type="submit" title="Send friend request">+</button></form>
+          <div id="chatFriendList" class="chat-friend-list"></div>
+          <div class="chat-rail-footer"><span class="chat-avatar" id="chatAvatar">A</span><span id="chatRailUsername">user</span></div>
+        </aside>
+        <section class="chat-conversation">
+          <div class="chat-conversation-head"><div><div class="chat-room-name" id="chatRoomName"># general</div><div class="chat-room-desc" id="chatRoomDesc">A place for everyone to chat.</div></div><span class="chat-room-online" id="chatOnlineCount">0 online</span></div>
+          <div class="chat-messages" id="chatMessages" aria-live="polite"><div class="chat-empty">Welcome to Autumn Chat. Say hello! 🍂</div></div>
+          <form class="chat-compose" id="chatMessageForm"><input id="chatMessageInput" maxlength="1200" autocomplete="off" placeholder="Message #general" aria-label="Write a message"><button type="submit" aria-label="Send message">↑</button></form>
+          <div class="chat-compose-hint">Be kind. Don't share personal information. Messages are visible to everyone in this channel.</div>
+        </section>
+      </div>
+    </div>
   </section>
 
   <section class="ai-workspace" id="aiWorkspace" hidden aria-label="Autumn AI chat">
