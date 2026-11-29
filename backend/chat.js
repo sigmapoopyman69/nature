@@ -79,8 +79,11 @@ export function createChatService(server, frontendOrigin) {
         await query("CREATE INDEX IF NOT EXISTS user_timeouts_expiry_idx ON user_timeouts(expires_at)");
         const userColumns = await query("PRAGMA table_info(users)");
         if (!userColumns.some(column => column.name === "avatar_media_id")) await query("ALTER TABLE users ADD COLUMN avatar_media_id INTEGER");
-        const messageColumns = await query("PRAGMA table_info(messages)");
+        let messageColumns = await query("PRAGMA table_info(messages)");
         if (!messageColumns.some(column => column.name === "media_id")) await query("ALTER TABLE messages ADD COLUMN media_id INTEGER");
+        messageColumns = await query("PRAGMA table_info(messages)");
+        if (!messageColumns.some(column => column.name === "gif_url")) await query("ALTER TABLE messages ADD COLUMN gif_url TEXT");
+        if (!messageColumns.some(column => column.name === "gif_provider")) await query("ALTER TABLE messages ADD COLUMN gif_provider TEXT");
         await query(`CREATE TABLE IF NOT EXISTS chat_media (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -127,8 +130,19 @@ export function createChatService(server, frontendOrigin) {
     if (timeoutRows.length) throw new Error("user_timed_out");
     const content = typeof body.content === "string" ? body.content.trim() : "";
     const mediaId = body.mediaId == null ? null : Number(body.mediaId);
-    if ((!content && !mediaId) || content.length > MAX_MESSAGE ||
-        (mediaId !== null && (!Number.isSafeInteger(mediaId) || mediaId < 1))) throw new Error("invalid_message");
+    let gifUrl = null;
+    let gifProvider = null;
+    if (body.gifUrl != null) {
+      try {
+        const parsed = new URL(String(body.gifUrl));
+        const allowedHosts = new Set(["media.giphy.com","media0.giphy.com","media1.giphy.com","media2.giphy.com","media3.giphy.com","media4.giphy.com","media5.giphy.com","media6.giphy.com","media7.giphy.com","media8.giphy.com","media9.giphy.com","i.giphy.com"]);
+        if (parsed.protocol !== "https:" || !allowedHosts.has(parsed.hostname) || parsed.href.length > 2048) throw new Error();
+        gifUrl = parsed.href;
+        gifProvider = "giphy";
+      } catch { throw new Error("invalid_gif_url"); }
+    }
+    if ((!content && !mediaId && !gifUrl) || content.length > MAX_MESSAGE ||
+        (mediaId !== null && (!Number.isSafeInteger(mediaId) || mediaId < 1)) || (mediaId !== null && gifUrl)) throw new Error("invalid_message");
     if (mediaId !== null) {
       const owned = await query("SELECT id FROM chat_media WHERE id=? AND owner_id=? AND kind='message'", [mediaId, sender.id]);
       if (!owned.length) throw new Error("media_not_found");
@@ -152,13 +166,13 @@ export function createChatService(server, frontendOrigin) {
       if (!friendship.length) throw new Error("not_friends");
     }
     const result = await query(
-      "INSERT INTO messages (channel, sender_id, recipient_id, content, created_at, media_id) VALUES (?,?,?,?,?,?) RETURNING id",
-      [channel, sender.id, recipientId, content || " ", now, mediaId]
+      "INSERT INTO messages (channel, sender_id, recipient_id, content, created_at, media_id, gif_url, gif_provider) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
+      [channel, sender.id, recipientId, content || " ", now, mediaId, gifUrl, gifProvider]
     );
     const message = {
       id: result?.[0]?.id || null,
       channel, senderId: sender.id, sender: sender.username, avatarMediaId: sender.avatarMediaId || null,
-      recipientId, content, mediaId, createdAt: now
+      recipientId, content, mediaId, gifUrl, gifProvider, createdAt: now
     };
     if (channel) broadcast({ type: "message", message });
     else {
@@ -492,7 +506,7 @@ export function createChatService(server, frontendOrigin) {
         if (channel) {
           if (!CHANNELS.has(channel)) { json(res, 400, { error: "invalid_channel" }, frontendOrigin); return true; }
           rows = await query(
-            "SELECT m.id,m.channel,m.sender_id AS senderId,u.username AS sender,u.avatar_media_id AS avatarMediaId,m.content,m.media_id AS mediaId,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.channel=? ORDER BY m.id DESC LIMIT 80",
+            "SELECT m.id,m.channel,m.sender_id AS senderId,u.username AS sender,u.avatar_media_id AS avatarMediaId,m.content,m.media_id AS mediaId,m.gif_url AS gifUrl,m.gif_provider AS gifProvider,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.channel=? ORDER BY m.id DESC LIMIT 80",
             [channel]
           );
         } else if (Number.isSafeInteger(friendId) && friendId > 0) {
@@ -502,7 +516,7 @@ export function createChatService(server, frontendOrigin) {
           );
           if (!friendship.length) { json(res, 403, { error: "not_friends" }, frontendOrigin); return true; }
           rows = await query(
-            "SELECT m.id,m.sender_id AS senderId,u.username AS sender,u.avatar_media_id AS avatarMediaId,m.recipient_id AS recipientId,m.content,m.media_id AS mediaId,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE (m.sender_id=? AND m.recipient_id=?) OR (m.sender_id=? AND m.recipient_id=?) ORDER BY m.id DESC LIMIT 80",
+            "SELECT m.id,m.sender_id AS senderId,u.username AS sender,u.avatar_media_id AS avatarMediaId,m.recipient_id AS recipientId,m.content,m.media_id AS mediaId,m.gif_url AS gifUrl,m.gif_provider AS gifProvider,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE (m.sender_id=? AND m.recipient_id=?) OR (m.sender_id=? AND m.recipient_id=?) ORDER BY m.id DESC LIMIT 80",
             [user.id, friendId, friendId, user.id]
           );
         } else {
