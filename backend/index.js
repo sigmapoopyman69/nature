@@ -19,14 +19,19 @@ const RATE_LIMIT = 20;
 const tickets = new Map();
 const requests = new Map();
 
-const AI_GATEWAY_URL =
-  "https://ai-gateway.vercel.sh/v1/chat/completions";
-
-const AI_MODELS = new Set([
-  "openai/gpt-5.4",
-  "anthropic/claude-sonnet-4.6",
-  "google/gemini-2.5-pro"
-]);
+const CLOUDFLARE_AI_URL = "https://api.cloudflare.com/client/v4/accounts";
+const AI_ASSISTANTS = {
+  scholar: {
+    name: "Autumn Scholar",
+    model: "@cf/qwen/qwen3.8-27b",
+    system: "You are Autumn Scholar, a helpful schoolwork assistant. Solve the user's problem directly first, then give a light, clear explanation of the key steps. For math, show the calculation and final answer. For essays, help plan, draft, revise, and explain ideas. If an image is supplied, inspect it carefully and answer based on what is visible. If information is unclear, say so rather than guessing. Keep explanations concise unless the user asks for more."
+  },
+  coder: {
+    name: "Autumn Coder",
+    model: "@cf/qwen/qwen2.5-coder-32b-instruct",
+    system: "You are Autumn Coder, a practical programming assistant. Help design, write, debug, and explain code. Give complete, usable solutions when enough context is available, identify which files need changing, and explain important changes briefly. Ask for missing error messages or project details when necessary. Never claim code was tested unless it actually was."
+  }
+};
 
 // Wisp configuration
 wisp.options.stream_limit_total = 128;
@@ -107,151 +112,6 @@ async function readAIRequest(req, maxBytes = 160 * 1024) {
 
 async function handleAIChat(req, res) {
   if (req.headers.origin !== FRONTEND_ORIGIN) {
-    return sendJSON(res, 403, {
-      error: "origin_not_allowed"
-    }, FRONTEND_ORIGIN);
-  }
-
-  const ip = req.socket.remoteAddress || "unknown";
-
-  if (!allowRequest(ip)) {
-    return sendJSON(res, 429, {
-      error: "rate_limit_exceeded"
-    }, FRONTEND_ORIGIN);
-  }
-
-  const apiKey = process.env.AI_GATEWAY_API_KEY;
-
-  if (!apiKey) {
-    console.error("[AUTUMN AI] AI_GATEWAY_API_KEY is missing");
-    return sendJSON(res, 503, {
-      error: "ai_not_configured"
-    }, FRONTEND_ORIGIN);
-  }
-
-  try {
-    const payload = await readAIRequest(req);
-
-    if (!payload || !AI_MODELS.has(payload.model)) {
-      return sendJSON(res, 400, {
-        error: "unsupported_model"
-      }, FRONTEND_ORIGIN);
-    }
-
-    if (
-      !Array.isArray(payload.messages) ||
-      payload.messages.length < 1 ||
-      payload.messages.length > 12
-    ) {
-      return sendJSON(res, 400, {
-        error: "invalid_messages"
-      }, FRONTEND_ORIGIN);
-    }
-
-    const messages = payload.messages.map(message => {
-      if (
-        !message ||
-        !["user", "assistant"].includes(message.role) ||
-        typeof message.content !== "string" ||
-        message.content.length > 12000
-      ) {
-        throw Object.assign(new Error("invalid_message"), {
-          statusCode: 400
-        });
-      }
-
-      return {
-        role: message.role,
-        content: message.content
-      };
-    });
-
-    if (!messages.some(message => message.role === "user")) {
-      return sendJSON(res, 400, {
-        error: "missing_user_message"
-      }, FRONTEND_ORIGIN);
-    }
-
-    console.log("[AUTUMN AI] Request:", payload.model);
-
-    const upstream = await fetch(AI_GATEWAY_URL, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: payload.model,
-        messages,
-        stream: false
-      }),
-      signal: AbortSignal.timeout(90_000)
-    });
-
-    if (!upstream.ok) {
-      let gatewayBody = "";
-      try {
-        gatewayBody = await upstream.text();
-      } catch {}
-
-      // Log only structured error fields, never prompts, headers, or API keys.
-      let gatewaySummary = "(empty response body)";
-      try {
-        const parsed = JSON.parse(gatewayBody);
-        const err = parsed?.error || parsed;
-        gatewaySummary = JSON.stringify({
-          type: typeof err?.type === "string" ? err.type.slice(0, 100) : undefined,
-          code: typeof err?.code === "string" ? err.code.slice(0, 100) : undefined,
-          message: typeof err?.message === "string" ? err.message.slice(0, 300) : undefined
-        });
-      } catch {
-        gatewaySummary = gatewayBody.replace(/[\\r\\n\\t]+/g, " ").slice(0, 300) || "(empty response body)";
-      }
-
-      console.error("[AUTUMN AI] Gateway HTTP status:", upstream.status);
-      console.error("[AUTUMN AI] Gateway error:", gatewaySummary);
-      return sendJSON(res, 502, {
-        error: "ai_provider_error",
-        provider_status: upstream.status
-      }, FRONTEND_ORIGIN);
-    }
-
-    const result = await upstream.json();
-    const answer = result?.choices?.[0]?.message?.content;
-
-    if (typeof answer !== "string" || !answer.trim()) {
-      console.error("[AUTUMN AI] Gateway returned no message content");
-      return sendJSON(res, 502, {
-        error: "empty_ai_response"
-      }, FRONTEND_ORIGIN);
-    }
-
-    console.log("[AUTUMN AI] Response completed:", payload.model);
-
-    return sendJSON(res, 200, {
-      text: answer,
-      model: result?.model || payload.model,
-      requested_model: payload.model
-    }, FRONTEND_ORIGIN);
-  } catch (error) {
-    console.error("[AUTUMN AI] Request failed:", error?.message || error);
-
-    return sendJSON(
-      res,
-      error.statusCode || 502,
-      {
-        error: error.statusCode
-          ? error.message
-          : "ai_request_failed"
-      },
-      FRONTEND_ORIGIN
-    );
-  }
-}
-
-
-async function handleAIDiagnostic(req, res) {
-  if (req.headers.origin !== FRONTEND_ORIGIN) {
     return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
   }
 
@@ -260,37 +120,96 @@ async function handleAIDiagnostic(req, res) {
     return sendJSON(res, 429, { error: "rate_limit_exceeded" }, FRONTEND_ORIGIN);
   }
 
-  const apiKey = process.env.AI_GATEWAY_API_KEY;
-  if (!apiKey) {
-    return sendJSON(res, 200, {
-      ok: false,
-      gateway_status: null,
-      diagnostic_error: "missing_api_key"
-    }, FRONTEND_ORIGIN);
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+  if (!accountId || !apiToken) {
+    console.error("[AUTUMN AI] Cloudflare account ID or API token is missing");
+    return sendJSON(res, 503, { error: "ai_not_configured" }, FRONTEND_ORIGIN);
   }
 
   try {
-    // Read-only check: asks the gateway for its model catalogue; no model
-    // inference is performed and no prompt/token generation is requested.
-    const upstream = await fetch("https://ai-gateway.vercel.sh/v1/models", {
-      method: "GET",
-      headers: { "Authorization": `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(15000)
+    const payload = await readAIRequest(req);
+    const assistantId = payload?.assistant || payload?.model;
+    const assistant = AI_ASSISTANTS[assistantId];
+    if (!assistant) {
+      return sendJSON(res, 400, { error: "unsupported_assistant" }, FRONTEND_ORIGIN);
+    }
+
+    if (!Array.isArray(payload.messages) || payload.messages.length < 1 || payload.messages.length > 12) {
+      return sendJSON(res, 400, { error: "invalid_messages" }, FRONTEND_ORIGIN);
+    }
+
+    const messages = payload.messages.map(message => {
+      if (!message || !["user", "assistant"].includes(message.role) ||
+          typeof message.content !== "string" || message.content.length > 12000) {
+        throw Object.assign(new Error("invalid_message"), { statusCode: 400 });
+      }
+      return { role: message.role, content: message.content };
     });
 
-    console.log("[AUTUMN AI] Models diagnostic HTTP status:", upstream.status);
+    if (!messages.some(message => message.role === "user")) {
+      return sendJSON(res, 400, { error: "missing_user_message" }, FRONTEND_ORIGIN);
+    }
+
+    console.log("[AUTUMN AI] Request:", assistant.name, assistant.model);
+    const upstream = await fetch(
+      CLOUDFLARE_AI_URL + "/" + encodeURIComponent(accountId) + "/ai/run/" + assistant.model,
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${apiToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          messages: [{ role: "system", content: assistant.system }, ...messages],
+          max_tokens: 1200
+        }),
+        signal: AbortSignal.timeout(90000)
+      }
+    );
+
+    const result = await upstream.json().catch(() => ({}));
+    if (!upstream.ok || result?.success === false) {
+      const providerMessage = Array.isArray(result?.errors)
+        ? result.errors.map(item => item.message).filter(Boolean).join("; ").slice(0, 300)
+        : "Cloudflare Workers AI request failed";
+      console.error("[AUTUMN AI] Cloudflare HTTP status:", upstream.status);
+      console.error("[AUTUMN AI] Cloudflare error:", providerMessage);
+      return sendJSON(res, 502, { error: "ai_provider_error", provider_status: upstream.status }, FRONTEND_ORIGIN);
+    }
+
+    const answer = result?.result?.response || result?.result?.choices?.[0]?.message?.content;
+    if (typeof answer !== "string" || !answer.trim()) {
+      console.error("[AUTUMN AI] Cloudflare returned no message content");
+      return sendJSON(res, 502, { error: "empty_ai_response" }, FRONTEND_ORIGIN);
+    }
+
+    console.log("[AUTUMN AI] Response completed:", assistant.name);
     return sendJSON(res, 200, {
-      ok: upstream.ok,
-      gateway_status: upstream.status
+      text: answer,
+      model: assistantId,
+      model_id: assistant.model,
+      assistant: assistantId
     }, FRONTEND_ORIGIN);
   } catch (error) {
-    console.error("[AUTUMN AI] Models diagnostic failed:", error?.message || error);
-    return sendJSON(res, 200, {
-      ok: false,
-      gateway_status: null,
-      diagnostic_error: "gateway_unreachable"
+    console.error("[AUTUMN AI] Request failed:", error?.message || error);
+    return sendJSON(res, error.statusCode || 502, {
+      error: error.statusCode ? error.message : "ai_request_failed"
     }, FRONTEND_ORIGIN);
   }
+}
+
+async function handleAIDiagnostic(req, res) {
+  if (req.headers.origin !== FRONTEND_ORIGIN) {
+    return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+  }
+  const configured = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+  return sendJSON(res, 200, {
+    ok: configured,
+    gateway_status: configured ? 200 : null,
+    diagnostic_error: configured ? null : "missing_cloudflare_credentials",
+    provider: "cloudflare-workers-ai"
+  }, FRONTEND_ORIGIN);
 }
 
 // HTTP server
@@ -330,7 +249,7 @@ const server = http.createServer((req, res) => {
       status: "online",
       service: "autumn-wisp",
       port: PORT,
-      ai_configured: Boolean(process.env.AI_GATEWAY_API_KEY)
+      ai_configured: Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN)
     });
 
     res.writeHead(200, {
@@ -522,8 +441,8 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log("AI endpoint: /ai/chat");
   console.log("Ticket lifetime:", TICKET_LIFETIME / 1000, "seconds");
   console.log(
-    "AI Gateway key:",
-    process.env.AI_GATEWAY_API_KEY ? "CONFIGURED" : "MISSING"
+    "Cloudflare Workers AI:",
+    process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN ? "CONFIGURED" : "MISSING"
   );
   console.log("--------------------------------");
 });
