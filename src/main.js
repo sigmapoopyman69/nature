@@ -454,7 +454,7 @@ async function checkBackendHealth() {
     if (data.status !== "online") throw new Error("unexpected health response");
     status.textContent = "Render backend online · ready to browse.";
     if (!aiBusy && !aiConversation.length) {
-      aiStatus.textContent = "Render backend online · choose a model and start a conversation.";
+      aiStatus.textContent = "Render backend online · Autumn Scholar is ready.";
     }
   } catch (error) {
     status.textContent = "backend unreachable · " + (error.name === "TimeoutError" ? "health check timed out after 7 seconds" : (error.message || "connection failed"));
@@ -567,7 +567,7 @@ async function runBackendDiagnostics() {
       cache: "no-store",
       signal: AbortSignal.timeout(90000),
       body: JSON.stringify({
-        model: aiModel.value,
+        assistant: aiModel.value,
         messages: [{ role: "user", content: "Reply with exactly: Autumn AI connected." }]
       })
     });
@@ -653,7 +653,7 @@ aiForm.addEventListener("submit", async event => {
       cache: "no-store",
       signal: AbortSignal.timeout(90000),
       body: JSON.stringify({
-        model: aiModel.value,
+        assistant: aiModel.value,
         messages: aiConversation.slice(-12)
       })
     });
@@ -670,7 +670,7 @@ aiForm.addEventListener("submit", async event => {
       throw new Error("The AI server did not return a message.");
     }
 
-    const actualModel = data.model || data.requested_model || aiModel.value;
+    const actualModel = data.assistant || data.model || aiModel.value;
     const modelOption = [...aiModel.options].find(option => option.value === actualModel);
     const modelLabel = modelOption?.text || actualModel;
     pending.querySelector(".ai-bubble").textContent = data.text;
