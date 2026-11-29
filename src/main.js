@@ -1698,6 +1698,90 @@ aiForm.addEventListener("submit", async event => {
   aiSend.disabled = true;
   aiStatus.textContent = "Thinking with " + aiModel.options[aiModel.selectedIndex].text + "...";
   const pending = addAIMessage("assistant", "Thinking…");
+  let switchPromptShown = false;
+  let backupChosen = false;
+  let backupFinished = false;
+  let backupTask = null;
+  let resolveSwitchChoice;
+  const switchChoice = new Promise(resolve => { resolveSwitchChoice = resolve; });
+
+  const showBackupPrompt = (reason, retryable) => {
+    const bubble = pending.querySelector(".ai-bubble");
+    const content = pending.querySelector(".ai-message-content");
+    if (content.querySelector(".ai-backup-choice")) return;
+
+    const prompt = document.createElement("div");
+    prompt.className = "ai-backup-choice";
+    prompt.style.cssText = "margin-top:12px;padding:12px;border:1px solid rgba(201,133,65,.45);border-radius:12px;background:rgba(201,133,65,.09);";
+    const message = document.createElement("div");
+    message.textContent = (reason || "Gemini is taking longer than expected.") +
+      (retryable ? " Would you like to switch to the backup model?" : " Gemini could not complete this request. Would you like to use the backup model?");
+    message.style.cssText = "font-size:13px;line-height:1.45;margin-bottom:10px;";
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+    const switchButton = document.createElement("button");
+    switchButton.type = "button";
+    switchButton.textContent = "Switch to backup";
+    switchButton.style.cssText = "border:0;border-radius:8px;padding:8px 12px;background:#b86d2d;color:white;cursor:pointer;";
+    const waitButton = document.createElement("button");
+    waitButton.type = "button";
+    waitButton.textContent = retryable ? "Keep waiting" : "Dismiss";
+    waitButton.style.cssText = "border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:8px 12px;background:transparent;color:inherit;cursor:pointer;";
+
+    switchButton.addEventListener("click", () => {
+      if (backupChosen) return;
+      backupChosen = true;
+      prompt.remove();
+      bubble.textContent = "Switching backend model…";
+      aiStatus.textContent = "Switching backend model…";
+      backupTask = (async () => {
+        const backupResponse = await fetch(AI_BACKUP_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          signal: AbortSignal.timeout(90000),
+          body: JSON.stringify({
+            assistant: "gemini-ap",
+            messages: aiConversation.slice(-12).map(message => ({
+              role: message.role,
+              content: message.content
+            }))
+          })
+        });
+        const backupData = await backupResponse.json().catch(() => ({}));
+        if (!backupResponse.ok || typeof backupData.text !== "string" || !backupData.text.trim()) {
+          throw new Error(backupData.details || backupData.error || "The backup model could not respond.");
+        }
+        backupFinished = true;
+        renderAIText(bubble, backupData.text);
+        const attribution = document.createElement("div");
+        attribution.className = "ai-model-attribution";
+        attribution.textContent = backupData.model_label || "Autumn AP · Gemma 4 backup";
+        content.append(attribution);
+        aiConversation.push({ role: "assistant", content: backupData.text, model: "gemini-ap" });
+        saveAIConversation();
+        aiStatus.textContent = "Reply complete · " + attribution.textContent;
+      })().catch(error => {
+        bubble.textContent = "Backup model failed: " + (error?.message || "Unknown error.");
+        aiStatus.textContent = "Backup model failed.";
+      });
+      resolveSwitchChoice(true);
+    });
+
+    waitButton.addEventListener("click", () => {
+      prompt.remove();
+      resolveSwitchChoice(false);
+      if (!retryable) {
+        bubble.textContent = "Gemini could not complete this reply. You can send your message again or select another model.";
+        aiStatus.textContent = "Gemini request failed.";
+      } else {
+        aiStatus.textContent = "Still waiting for Autumn AP (Gemini)…";
+      }
+    });
+    actions.append(switchButton, waitButton);
+    prompt.append(message, actions);
+    content.append(prompt);
+  };
 
   try {
     const response = await fetch(AI_CHAT_URL, {
@@ -1756,7 +1840,7 @@ aiForm.addEventListener("submit", async event => {
 
         if (eventData.type === "delta" && typeof eventData.text === "string") {
           finalText += eventData.text;
-          bubble.textContent = finalText;
+          if (!backupChosen) bubble.textContent = finalText;
           aiStatus.textContent = "Autumn AP is responding…";
         } else if (eventData.type === "offer_switch") {
           switchPromptShown = true;
@@ -1781,6 +1865,12 @@ aiForm.addEventListener("submit", async event => {
       }
       buffer += decoder.decode();
       if (buffer.trim()) handleStreamBlock(buffer);
+      if (switchPromptShown && !backupChosen && !streamDone) {
+        const choseBackup = await switchChoice;
+        if (!choseBackup) {
+          throw new Error("Gemini did not complete a response. No backup model was selected.");
+        }
+      }
       if (backupChosen) {
         if (finalText.trim() && streamDone) {
           const late = document.createElement("div");
