@@ -2,7 +2,7 @@ window.__autumnModuleLoaded = true;
 
 const BASE = "/nature/";
 // Change this URL to configure the destination shown in the Placeholder app.
-const PLACEHOLDER_URL = "https://example.com";
+const PLACEHOLDER_URL = "https://movy.sx";
 // Render is the primary backend. Wispbyte remains available as a manual fallback.
 const BACKEND_BASE = "https://autumn-backend-5oi6.onrender.com";
 const WISP_URL = "wss://autumn-backend-5oi6.onrender.com/wisp/";
@@ -813,7 +813,7 @@ diagButton.addEventListener("click", runBackendDiagnostics);
 function switchApp(app) {
   const isAI = app === "ai";
   const isMusic = app === "music";
-  const isPlaceholder = app === "placeholder";
+  const isPlaceholder = app === "movies";
   aiWorkspace.hidden = !isAI;
   musicWorkspace.hidden = !isMusic;
   placeholderWorkspace.hidden = !isPlaceholder;
@@ -850,7 +850,7 @@ async function openPlaceholderApp() {
     placeholderWorkspace.replaceChildren();
     const message = document.createElement("div");
     message.className = "music-error";
-    message.textContent = "Placeholder couldn't start its secure browser frame. Please try again.";
+    message.textContent = "yo its a bug I can't fix rn just refresh and try again";
     placeholderWorkspace.append(message);
   }
 }
@@ -878,7 +878,7 @@ async function openMusicApp() {
       console.error("[Autumn Music]", error);
       const message = document.createElement("div");
       message.className = "music-error";
-      message.textContent = "Autumn Music couldn't start the secure browser frame. Please try again in a moment.";
+      message.textContent = "yo its a bug I can't fix rn just refresh and try again";
       musicWorkspace.replaceChildren(message);
     } finally {
       musicOpenPromise = null;
