@@ -3,6 +3,7 @@ import "dotenv/config";
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
+import { createChatService } from "./chat.js";
 
 // Wispbyte normally supplies SERVER_PORT or PORT.
 // 14497 is the port previously configured for this Autumn server.
@@ -270,6 +271,12 @@ const server = http.createServer((req, res) => {
     );
   });
 
+  // Chat routes are isolated from Wisp and AI request handling.
+  if (url.pathname.startsWith("/chat/")) {
+    void chatService.handle(req, res, url);
+    return;
+  }
+
   // Minimal health route: no Wisp work, API calls, or rate limiting.
   if (
     (url.pathname === "/health" || url.pathname === "/health/") &&
@@ -395,6 +402,8 @@ const server = http.createServer((req, res) => {
   }, origin === FRONTEND_ORIGIN ? FRONTEND_ORIGIN : "*");
 });
 
+const chatService = createChatService(server, FRONTEND_ORIGIN);
+
 // Wisp WebSocket upgrade handler
 server.on("upgrade", (req, socket, head) => {
   console.log("[AUTUMN WS] Upgrade request:", req.url);
@@ -407,6 +416,8 @@ server.on("upgrade", (req, socket, head) => {
     socket.destroy();
     return;
   }
+
+  if (parsed.pathname === "/chat/ws") return;
 
   if (parsed.pathname !== "/wisp/") {
     console.log("[AUTUMN WS] Rejected: wrong WebSocket path");
