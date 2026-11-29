@@ -372,6 +372,10 @@ const aiInput = document.getElementById("aiInput");
 const aiModel = document.getElementById("aiModel");
 const aiSend = document.getElementById("aiSend");
 const aiStatus = document.getElementById("aiStatus");
+const aiAttach = document.getElementById("aiAttach");
+const aiImageInput = document.getElementById("aiImageInput");
+const aiAttachments = document.getElementById("aiAttachments");
+let aiPendingImages = [];
 const navBrowser = document.getElementById("navBrowser");
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
@@ -396,14 +400,16 @@ try {
 
 function saveAIConversation() {
   try {
-    localStorage.setItem("autumn-ai-conversation", JSON.stringify(aiConversation.slice(-40)));
+    // Uploaded image data is kept in memory, not persisted in localStorage.
+    const history = aiConversation.slice(-40).map(({ role, content, model }) => ({ role, content, model }));
+    localStorage.setItem("autumn-ai-conversation", JSON.stringify(history));
     localStorage.setItem("autumn-ai-model", aiModel.value);
   } catch {
     aiStatus.textContent = "This browser could not save chat history locally.";
   }
 }
 
-function addAIMessage(role, content, isError = false, model = null) {
+function addAIMessage(role, content, isError = false, model = null, images = []) {
   const row = document.createElement("div");
   row.className = "ai-message " + role + (isError ? " error" : "");
 
@@ -414,6 +420,18 @@ function addAIMessage(role, content, isError = false, model = null) {
   const bubble = document.createElement("div");
   bubble.className = "ai-bubble";
   bubble.textContent = content;
+
+  if (role === "user" && images.length) {
+    const imageStrip = document.createElement("div");
+    imageStrip.className = "ai-message-images";
+    for (const image of images) {
+      const preview = document.createElement("img");
+      preview.src = image.dataUrl;
+      preview.alt = image.name || "Uploaded image";
+      imageStrip.append(preview);
+    }
+    bubble.append(imageStrip);
+  }
 
   if (role === "assistant" && model) {
     const attribution = document.createElement("div");
@@ -625,6 +643,85 @@ document.getElementById("aiNewChat").addEventListener("click", () => {
   aiInput.focus();
 });
 
+function renderAIPendingImages() {
+  aiAttachments.replaceChildren();
+  aiAttachments.hidden = aiPendingImages.length === 0;
+  for (const [index, image] of aiPendingImages.entries()) {
+    const item = document.createElement("div");
+    item.className = "ai-attachment";
+    const preview = document.createElement("img");
+    preview.src = image.dataUrl;
+    preview.alt = image.name;
+    const label = document.createElement("span");
+    label.textContent = image.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ai-attachment-remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Remove " + image.name);
+    remove.addEventListener("click", () => {
+      aiPendingImages.splice(index, 1);
+      renderAIPendingImages();
+    });
+    item.append(preview, label, remove);
+    aiAttachments.append(item);
+  }
+}
+
+async function compressAIImage(file) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new Error("Choose a JPG, PNG, or WebP image.");
+  }
+  if (file.size > 15 * 1024 * 1024) throw new Error("That image is too large. Choose one under 15 MB.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) throw new Error("This browser could not prepare the image.");
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+
+  let quality = 0.84;
+  let dataUrl = canvas.toDataURL("image/jpeg", quality);
+  while (dataUrl.length > 2_000_000 && quality > 0.48) {
+    quality -= 0.1;
+    dataUrl = canvas.toDataURL("image/jpeg", quality);
+  }
+  if (dataUrl.length > 2_000_000) throw new Error("That image is still too large after compression.");
+  return { name: file.name.slice(0, 100) || "image.jpg", dataUrl };
+}
+
+aiAttach.addEventListener("click", () => {
+  if (aiModel.value !== "scholar") {
+    aiModel.value = "scholar";
+    aiStatus.textContent = "Image uploads use Autumn Scholar. Switched assistants.";
+  }
+  aiImageInput.click();
+});
+
+aiImageInput.addEventListener("change", async () => {
+  const files = Array.from(aiImageInput.files || []);
+  aiImageInput.value = "";
+  if (!files.length) return;
+  if (aiPendingImages.length + files.length > 3) {
+    aiStatus.textContent = "You can attach up to 3 images per message.";
+    return;
+  }
+  aiAttach.disabled = true;
+  aiStatus.textContent = "Preparing image" + (files.length > 1 ? "s" : "") + "...";
+  try {
+    for (const file of files) aiPendingImages.push(await compressAIImage(file));
+    renderAIPendingImages();
+    aiStatus.textContent = "Images ready · Autumn Scholar";
+  } catch (error) {
+    aiStatus.textContent = error.message || "Could not read that image.";
+  } finally {
+    aiAttach.disabled = false;
+  }
+});
+
 aiInput.addEventListener("keydown", event => {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
@@ -635,12 +732,20 @@ aiInput.addEventListener("keydown", event => {
 aiForm.addEventListener("submit", async event => {
   event.preventDefault();
   const content = aiInput.value.trim();
-  if (!content || aiBusy) return;
+  if ((!content && !aiPendingImages.length) || aiBusy) return;
+  if (aiPendingImages.length && aiModel.value !== "scholar") {
+    aiModel.value = "scholar";
+    aiStatus.textContent = "Images are supported by Autumn Scholar. Switched assistants.";
+  }
 
-  aiConversation.push({ role: "user", content });
+  const attachedImages = aiPendingImages.slice();
+  const userText = content || "Please describe and help me understand this image.";
+  aiConversation.push({ role: "user", content: userText, images: attachedImages });
   aiWelcome.hidden = true;
-  addAIMessage("user", content);
+  addAIMessage("user", userText, false, null, attachedImages);
   aiInput.value = "";
+  aiPendingImages = [];
+  renderAIPendingImages();
   aiBusy = true;
   aiSend.disabled = true;
   aiStatus.textContent = "Thinking with " + aiModel.options[aiModel.selectedIndex].text + "...";
@@ -654,7 +759,18 @@ aiForm.addEventListener("submit", async event => {
       signal: AbortSignal.timeout(90000),
       body: JSON.stringify({
         assistant: aiModel.value,
-        messages: aiConversation.slice(-12)
+        messages: aiConversation.slice(-12).map(message => ({
+          role: message.role,
+          content: message.images?.length
+            ? [
+                { type: "text", text: message.content },
+                ...message.images.map(image => ({
+                  type: "image_url",
+                  image_url: { url: image.dataUrl }
+                }))
+              ]
+            : message.content
+        }))
       })
     });
 
