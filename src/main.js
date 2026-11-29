@@ -959,7 +959,10 @@ const chatState = {
   channel: "general",
   friend: null,
   friends: [],
-  opening: false
+  opening: false,
+  mediaCache: new Map(),
+  membersTimer: null,
+  gifResults: []
 };
 
 async function chatRequest(path, options = {}) {
@@ -986,6 +989,7 @@ function chatShowApp() {
   document.getElementById("chatMeLabel").textContent = chatState.user.username;
   document.getElementById("chatRailUsername").textContent = chatState.user.username;
   document.getElementById("chatAvatar").textContent = chatState.user.username.slice(0,1).toUpperCase();
+  setChatAvatar(document.getElementById("chatAvatar"), chatState.user.avatarMediaId);
   renderChatAdminTools();
   const timedOut = chatState.timeout && Number(chatState.timeout.expires_at) > Date.now();
   chatMessageInput.disabled = !!timedOut;
@@ -1006,6 +1010,10 @@ function chatErrorText(error) {
     message_rate_limited: "Please wait a moment before sending another message.",
     invalid_message: "Messages must contain 1–1,200 characters.",
     user_timed_out: "Your chat account is currently timed out.",
+    invalid_media: "Choose a supported image format.",
+    media_too_large: "That file is too large. Images and GIFs must be under 750 KB after processing.",
+    gif_search_not_configured: "GIF search needs a Tenor API key.",
+    media_not_found: "That upload could not be found.",
     admin_required: "You don't have permission to do that.",
     invalid_timeout: "Choose a timeout between 1 minute and 30 days.",
     cannot_timeout_admin: "Admins cannot time out themselves or another admin."
@@ -1040,6 +1048,9 @@ chatAuthForm.addEventListener("submit", async event => {
     chatPassword.value = "";
     chatShowApp();
     await loadChatFriends();
+    await refreshChatMembers();
+    if(chatState.membersTimer)clearInterval(chatState.membersTimer);
+    chatState.membersTimer=setInterval(()=>refreshChatMembers().catch(()=>{}),30000);
     await connectChatSocket();
     await loadChatConversation();
   } catch (error) {
@@ -1102,9 +1113,14 @@ async function connectChatSocket() {
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
     if (data.type === "ready" || data.type === "presence" || data.type === "pong") {
+      refreshChatMembers().catch(() => {});
       const count = Number(data.onlineCount) || 0;
       document.getElementById("chatOnlineCount").textContent = count + " online";
       onlineCountElement.textContent = count + (count === 1 ? " person using Autumn" : " people using Autumn");
+    }
+    if (data.type === "profile") {
+      if(data.userId===chatState.user?.id){chatState.user.avatarMediaId=data.avatarMediaId;setChatAvatar(document.getElementById("chatAvatar"),data.avatarMediaId);}
+      refreshChatMembers().catch(()=>{});
     }
     if (data.type === "message") {
       const m = data.message;
@@ -1192,6 +1208,39 @@ function renderChatAdminTools() {
   });
 }
 
+async function chatMediaData(mediaId) {
+  if (!mediaId) return "";
+  if (chatState.mediaCache.has(mediaId)) return chatState.mediaCache.get(mediaId);
+  const data=await chatRequest("/media/"+encodeURIComponent(mediaId));
+  const src="data:"+data.mime+";base64,"+data.data;
+  chatState.mediaCache.set(mediaId,src); return src;
+}
+function setChatAvatar(element,mediaId) {
+  if(!element)return;
+  if(!mediaId){element.replaceChildren();element.textContent=(element.dataset.username||chatState.user?.username||"A").slice(0,1).toUpperCase();return;}
+  chatMediaData(mediaId).then(src=>{const image=document.createElement("img");image.src=src;image.alt="Profile picture";image.className="chat-avatar-image";element.replaceChildren(image);}).catch(()=>{});
+}
+async function prepareChatImage(file,avatar=false) {
+  const allowed=avatar?["image/jpeg","image/png","image/webp"]:["image/jpeg","image/png","image/webp","image/gif"];
+  if(!allowed.includes(file.type))throw new Error("invalid_media");
+  if(file.size>8*1024*1024)throw new Error("media_too_large");
+  if(file.type==="image/gif"){
+    if(file.size>750*1024)throw new Error("media_too_large");
+    return {mime:file.type,data:await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=reject;reader.readAsDataURL(file);})};
+  }
+  const image=await createImageBitmap(file),scale=Math.min(1,1200/Math.max(image.width,image.height));
+  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+  canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);image.close();
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.78));
+  if(!blob||blob.size>(avatar?500:750)*1024)throw new Error("media_too_large");
+  return {mime:"image/webp",data:await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=reject;reader.readAsDataURL(blob);})};
+}
+async function uploadChatMedia(file,avatar=false){const prepared=await prepareChatImage(file,avatar);const data=await chatRequest(avatar?"/avatar":"/media",{method:"POST",body:JSON.stringify(prepared)});return data.mediaId;}
+async function sendChatMedia(mediaId){
+  const payload=chatState.friend?{type:"message",recipientId:chatState.friend.id,content:"",mediaId}:{type:"message",channel:chatState.channel,content:"",mediaId};
+  if(chatState.socket?.readyState===WebSocket.OPEN)chatState.socket.send(JSON.stringify(payload));
+  else {const data=await chatRequest("/messages",{method:"POST",body:JSON.stringify(payload)});appendChatMessage(data.message);}
+}
 function appendChatMessage(message) {
   const empty = chatMessages.querySelector(".chat-empty");
   if (empty) empty.remove();
@@ -1199,7 +1248,9 @@ function appendChatMessage(message) {
   row.className = "chat-message";
   const avatar = document.createElement("div");
   avatar.className = "chat-message-avatar";
-  avatar.textContent = String(message.sender || chatState.user.username).slice(0,1).toUpperCase();
+  avatar.dataset.username = String(message.sender || chatState.user.username);
+  avatar.textContent = avatar.dataset.username.slice(0,1).toUpperCase();
+  setChatAvatar(avatar,message.avatarMediaId);
   const body = document.createElement("div");
   body.className = "chat-message-body";
   const meta = document.createElement("div");
@@ -1212,7 +1263,8 @@ function appendChatMessage(message) {
   time.textContent = chatDate(message.createdAt);
   const content = document.createElement("div");
   content.className = "chat-message-text";
-  content.textContent = message.content;
+  content.textContent = message.content || "";
+  if(message.mediaId){const media=document.createElement("img");media.className="chat-message-media";media.alt="Shared image";media.loading="lazy";chatMediaData(message.mediaId).then(src=>{media.src=src;}).catch(()=>{media.alt="Image unavailable";});content.append(media);}
   meta.append(name,time);
   body.append(meta,content);
   row.append(avatar,body);
@@ -1333,6 +1385,28 @@ async function loadChatFriends() {
   }
 }
 
+async function refreshChatMembers(){
+  if(!chatState.user)return;
+  const data=await chatRequest("/members"),online=document.getElementById("chatOnlineMembers"),offline=document.getElementById("chatOfflineMembers");
+  if(!online||!offline)return;online.replaceChildren();offline.replaceChildren();
+  const makeRow=member=>{const row=document.createElement("div");row.className="chat-member-row";const avatar=document.createElement("span");avatar.className="chat-member-avatar";avatar.textContent=member.username.slice(0,1).toUpperCase();avatar.dataset.username=member.username;setChatAvatar(avatar,member.avatarMediaId);const name=document.createElement("span");name.className="chat-member-name";name.textContent=member.username;const dot=document.createElement("i");dot.className="chat-member-dot "+(member.online?"is-online":"");row.append(avatar,name,dot);return row;};
+  const on=data.members.filter(x=>x.online),off=data.members.filter(x=>!x.online);
+  document.getElementById("chatOnlineHeading").textContent="ONLINE — "+on.length;document.getElementById("chatOfflineHeading").textContent="OFFLINE — "+off.length;
+  on.forEach(x=>online.append(makeRow(x)));off.forEach(x=>offline.append(makeRow(x)));
+}
+async function searchChatGifs(){
+  const input=document.getElementById("chatGifSearch"),results=document.getElementById("chatGifResults"),status=document.getElementById("chatGifStatus");
+  results.replaceChildren();status.textContent="Searching Tenor…";
+  try{const data=await chatRequest("/gifs?q="+encodeURIComponent(input.value.trim()||"autumn"));for(const gif of data.gifs||[]){const button=document.createElement("button");button.type="button";button.className="chat-gif-result";const image=document.createElement("img");image.src=gif.preview;image.alt=gif.title;button.append(image);button.addEventListener("click",async()=>{button.disabled=true;status.textContent="Sending GIF through Autumn…";try{const imported=await chatRequest("/gifs/import",{method:"POST",body:JSON.stringify({url:gif.url})});await sendChatMedia(imported.mediaId);document.getElementById("chatGifPicker").hidden=true;}catch(error){status.textContent=chatErrorText(error);button.disabled=false;}});results.append(button);}status.textContent=(data.gifs||[]).length?"Choose a GIF to send.":"No GIFs found.";}
+  catch(error){status.textContent=error.message==="gif_search_not_configured"?"GIF search needs TENOR_API_KEY in Render environment variables.":chatErrorText(error);}
+}
+document.getElementById("chatGifButton").addEventListener("click",()=>{const panel=document.getElementById("chatGifPicker");panel.hidden=!panel.hidden;if(!panel.hidden)document.getElementById("chatGifSearch").focus();});
+document.getElementById("chatGifSearchButton").addEventListener("click",searchChatGifs);
+document.getElementById("chatGifSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();searchChatGifs();}});
+document.getElementById("chatImageButton").addEventListener("click",()=>document.getElementById("chatImageInput").click());
+document.getElementById("chatImageInput").addEventListener("change",async event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;try{await sendChatMedia(await uploadChatMedia(file));}catch(error){chatAuthStatus.textContent=chatErrorText(error);}});
+document.getElementById("chatAvatar").addEventListener("click",()=>document.getElementById("chatAvatarInput").click());
+document.getElementById("chatAvatarInput").addEventListener("change",async event=>{const file=event.target.files?.[0];event.target.value="";if(!file)return;try{const id=await uploadChatMedia(file,true);chatState.user.avatarMediaId=id;setChatAvatar(document.getElementById("chatAvatar"),id);await refreshChatMembers();}catch(error){chatAuthStatus.textContent=chatErrorText(error);}});
 document.getElementById("chatFriendForm").addEventListener("submit", async event => {
   event.preventDefault();
   const input = document.getElementById("chatFriendUsername");
@@ -1351,6 +1425,8 @@ document.getElementById("chatRefreshFriends").addEventListener("click", () => lo
 document.getElementById("chatLogout").addEventListener("click", async () => {
   try { await chatRequest("/logout", { method: "POST", body: "{}" }); } catch {}
   chatDisconnect();
+  if(chatState.membersTimer)clearInterval(chatState.membersTimer);
+  chatState.membersTimer=null;
   chatState.token = "";
   chatState.user = null;
   localStorage.removeItem("autumn-chat-token");
