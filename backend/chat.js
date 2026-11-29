@@ -63,7 +63,7 @@ export function createChatService(server, frontendOrigin) {
   async function userForToken(token) {
     if (!token || token.length > 200) return null;
     const rows = await query(
-      "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+      "SELECT u.id, u.username, u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
       [hash(token), Date.now()]
     );
     return rows[0] || null;
@@ -84,6 +84,8 @@ export function createChatService(server, frontendOrigin) {
   }
 
   async function sendMessage(sender, body) {
+    const timeoutRows = await query("SELECT expires_at FROM user_timeouts WHERE user_id=? AND expires_at>?", [sender.id, Date.now()]);
+    if (timeoutRows.length) throw new Error("user_timed_out");
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (!content || content.length > MAX_MESSAGE) throw new Error("invalid_message");
     const now = Date.now();
@@ -235,7 +237,7 @@ export function createChatService(server, frontendOrigin) {
           const userId = result?.[0]?.id;
           if (!userId) throw new Error("account_create_failed");
           const token = await issueSession(userId);
-          json(res, 201, { token, user: { id: userId, username } }, frontendOrigin);
+          json(res, 201, { token, user: { id: userId, username, role: "member" } }, frontendOrigin);
         } catch (error) {
           if (error.message === "chat_database_error") throw error;
           json(res, 409, { error: "username_taken" }, frontendOrigin);
@@ -246,7 +248,7 @@ export function createChatService(server, frontendOrigin) {
         const body = await readBody(req);
         const username = String(body.username || "").trim();
         const password = String(body.password || "");
-        const rows = await query("SELECT id, username, password_hash, password_salt FROM users WHERE username=? COLLATE NOCASE", [username]);
+        const rows = await query("SELECT id, username, role, password_hash, password_salt FROM users WHERE username=? COLLATE NOCASE", [username]);
         const record = rows[0];
         if (!record || password.length > 128) {
           json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
@@ -257,7 +259,7 @@ export function createChatService(server, frontendOrigin) {
           json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
         }
         const token = await issueSession(record.id);
-        json(res, 200, { token, user: { id: record.id, username: record.username } }, frontendOrigin);
+        json(res, 200, { token, user: { id: record.id, username: record.username, role: record.role || "member" } }, frontendOrigin);
         return true;
       }
 
@@ -275,7 +277,37 @@ export function createChatService(server, frontendOrigin) {
         json(res, 200, { ok: true }, frontendOrigin); return true;
       }
       if (path === "/chat/me" && req.method === "GET") {
-        json(res, 200, { user }, frontendOrigin); return true;
+        const activeTimeout = await query("SELECT expires_at, reason FROM user_timeouts WHERE user_id=? AND expires_at>?", [user.id, Date.now()]);
+        json(res, 200, { user, timeout: activeTimeout[0] || null }, frontendOrigin); return true;
+      }
+      if (path === "/chat/admin/timeout" && req.method === "POST") {
+        if (user.role !== "admin") {
+          json(res, 403, { error: "admin_required" }, frontendOrigin); return true;
+        }
+        const body = await readBody(req);
+        const targetName = String(body.username || "").trim();
+        const durationMinutes = Number(body.durationMinutes);
+        if (!/^[A-Za-z0-9_]{3,20}$/.test(targetName) ||
+            !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 43200) {
+          json(res, 400, { error: "invalid_timeout" }, frontendOrigin); return true;
+        }
+        const targets = await query("SELECT id, username, role FROM users WHERE username=? COLLATE NOCASE", [targetName]);
+        const target = targets[0];
+        if (!target) {
+          json(res, 404, { error: "user_not_found" }, frontendOrigin); return true;
+        }
+        if (target.id === user.id || target.role === "admin") {
+          json(res, 403, { error: "cannot_timeout_admin" }, frontendOrigin); return true;
+        }
+        const now = Date.now();
+        const expiresAt = now + durationMinutes * 60000;
+        const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 200) : "";
+        await query(
+          "INSERT INTO user_timeouts (user_id,expires_at,reason,moderator_id,created_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET expires_at=excluded.expires_at,reason=excluded.reason,moderator_id=excluded.moderator_id,created_at=excluded.created_at",
+          [target.id, expiresAt, reason || null, user.id, now]
+        );
+        deliver(target.id, { type: "timeout", expiresAt, reason: reason || null });
+        json(res, 200, { ok: true, username: target.username, expiresAt }, frontendOrigin); return true;
       }
       if (path === "/chat/socket-ticket" && req.method === "POST") {
         const ticket = randomBytes(24).toString("hex");
