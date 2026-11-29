@@ -225,11 +225,12 @@
     @media(max-width:600px){.music-workspace{left:54px}}
 
     /* Music playback indicator and the configurable lazy Placeholder app. */
-    .side-tab#navMusic{position:relative}
+    .side-tab#navMusic{position:relative;overflow:visible!important}
     .side-tab#navMusic.playing::after{
-      content:"";position:absolute;left:29px;top:7px;width:8px;height:8px;
+      content:"";display:block;position:absolute;right:4px;top:4px;z-index:8;
+      width:9px;height:9px;border:1.5px solid #241512;
       border-radius:50%;background:#ff3b42;
-      box-shadow:0 0 5px #ff3b42,0 0 12px rgba(255,45,55,.85),0 0 22px rgba(255,45,55,.45);
+      box-shadow:0 0 5px #ff3b42,0 0 12px rgba(255,45,55,.9),0 0 22px rgba(255,45,55,.55);
       animation:music-dot-pulse 1.8s ease-in-out infinite;
       pointer-events:none;
     }
