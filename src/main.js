@@ -562,6 +562,7 @@ if (goto) {
 // sends chat messages and a selected model to the protected /ai/chat route.
 // ---------------------------------------------------------------------------
 const AI_CHAT_URL = BACKEND_BASE + "/ai/chat";
+const AI_BACKUP_URL = BACKEND_BASE + "/ai/backup";
 const AI_DIAGNOSTIC_URL = BACKEND_BASE + "/ai/diagnostic";
 const aiWorkspace = document.getElementById("aiWorkspace");
 const aiMessagesEl = document.getElementById("aiMessages");
@@ -1757,9 +1758,9 @@ aiForm.addEventListener("submit", async event => {
           finalText += eventData.text;
           bubble.textContent = finalText;
           aiStatus.textContent = "Autumn AP is responding…";
-        } else if (eventData.type === "status") {
-          bubble.textContent = eventData.text || "Switching backend model…";
-          aiStatus.textContent = eventData.text || "Switching backend model…";
+        } else if (eventData.type === "offer_switch") {
+          switchPromptShown = true;
+          showBackupPrompt(eventData.reason, eventData.retryable !== false);
         } else if (eventData.type === "done") {
           streamDone = true;
           if (typeof eventData.text === "string") finalText = eventData.text;
@@ -1780,7 +1781,24 @@ aiForm.addEventListener("submit", async event => {
       }
       buffer += decoder.decode();
       if (buffer.trim()) handleStreamBlock(buffer);
-      if (!streamDone || !finalText.trim()) {
+      if (backupChosen) {
+        if (finalText.trim() && streamDone) {
+          const late = document.createElement("div");
+          late.className = "ai-late-response";
+          late.style.cssText = "margin-top:12px;padding:12px;border:1px dashed rgba(201,133,65,.7);border-radius:12px;background:rgba(201,133,65,.07);";
+          const lateLabel = document.createElement("div");
+          lateLabel.textContent = "Late Gemini response · arrived after switching";
+          lateLabel.style.cssText = "font-size:12px;font-weight:700;opacity:.8;margin-bottom:8px;";
+          const lateText = document.createElement("div");
+          renderAIText(lateText, finalText);
+          late.append(lateLabel, lateText);
+          pending.querySelector(".ai-message-content").append(late);
+        }
+        if (backupTask) await backupTask;
+        if (!backupFinished && !finalText.trim()) {
+          throw new Error("The backup model did not complete and Gemini did not return a response.");
+        }
+      } else if (!streamDone || !finalText.trim()) {
         throw new Error("Autumn AP's response stream ended before completion.");
       }
     } else {
@@ -1802,17 +1820,19 @@ aiForm.addEventListener("submit", async event => {
       finalText = data.text;
     }
 
-    const actualModel = data.assistant || data.model || aiModel.value;
-    const modelOption = [...aiModel.options].find(option => option.value === actualModel);
-    const modelLabel = modelOption?.text || actualModel;
-    renderAIText(pending.querySelector(".ai-bubble"), finalText);
-    const attribution = document.createElement("div");
-    attribution.className = "ai-model-attribution";
-    attribution.textContent = data.model_label || modelOption?.text.split(" · ")[0] || actualModel;
-    pending.querySelector(".ai-message-content").append(attribution);
-    aiConversation.push({ role: "assistant", content: finalText, model: actualModel });
-    saveAIConversation();
-    aiStatus.textContent = "Reply complete · " + (data.model_label || modelLabel);
+    if (!backupChosen) {
+      const actualModel = data.assistant || data.model || aiModel.value;
+      const modelOption = [...aiModel.options].find(option => option.value === actualModel);
+      const modelLabel = modelOption?.text || actualModel;
+      renderAIText(pending.querySelector(".ai-bubble"), finalText);
+      const attribution = document.createElement("div");
+      attribution.className = "ai-model-attribution";
+      attribution.textContent = data.model_label || modelOption?.text.split(" · ")[0] || actualModel;
+      pending.querySelector(".ai-message-content").append(attribution);
+      aiConversation.push({ role: "assistant", content: finalText, model: actualModel });
+      saveAIConversation();
+      aiStatus.textContent = "Reply complete · " + (data.model_label || modelLabel);
+    }
   } catch (error) {
     pending.remove();
     const message = error?.message || "Something went wrong while contacting Autumn AI.";
