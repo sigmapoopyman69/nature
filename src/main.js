@@ -1757,12 +1757,16 @@ aiForm.addEventListener("submit", async event => {
           finalText += eventData.text;
           bubble.textContent = finalText;
           aiStatus.textContent = "Autumn AP is responding…";
+        } else if (eventData.type === "status") {
+          bubble.textContent = eventData.text || "Switching backend model…";
+          aiStatus.textContent = eventData.text || "Switching backend model…";
         } else if (eventData.type === "done") {
           streamDone = true;
           if (typeof eventData.text === "string") finalText = eventData.text;
           data = eventData;
         } else if (eventData.type === "error") {
-          throw new Error(eventData.error || "gemini_stream_failed");
+          const detail = eventData.details ? " · " + eventData.details : "";
+          throw new Error((eventData.error || "gemini_stream_failed") + detail);
         }
       };
 
@@ -1804,11 +1808,11 @@ aiForm.addEventListener("submit", async event => {
     renderAIText(pending.querySelector(".ai-bubble"), finalText);
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
-    attribution.textContent = modelOption?.text.split(" · ")[0] || actualModel;
+    attribution.textContent = data.model_label || modelOption?.text.split(" · ")[0] || actualModel;
     pending.querySelector(".ai-message-content").append(attribution);
     aiConversation.push({ role: "assistant", content: finalText, model: actualModel });
     saveAIConversation();
-    aiStatus.textContent = "Reply complete · " + modelLabel;
+    aiStatus.textContent = "Reply complete · " + (data.model_label || modelLabel);
   } catch (error) {
     pending.remove();
     const message = error?.message || "Something went wrong while contacting Autumn AI.";
