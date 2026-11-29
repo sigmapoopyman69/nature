@@ -519,6 +519,11 @@ const aiImageInput = document.getElementById("aiImageInput");
 const aiAttachments = document.getElementById("aiAttachments");
 let aiPendingImages = [];
 const navBrowser = document.getElementById("navBrowser");
+const navMusic = document.getElementById("navMusic");
+const musicWorkspace = document.getElementById("musicWorkspace");
+const musicFrameElement = document.getElementById("musicFrame");
+let musicFrame = null;
+let musicOpenPromise = null;
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
 
@@ -769,21 +774,52 @@ diagButton.addEventListener("click", runBackendDiagnostics);
 // the selected app occupies the full workspace beside the permanent rail.
 function switchApp(app) {
   const isAI = app === "ai";
+  const isMusic = app === "music";
   aiWorkspace.hidden = !isAI;
-  browserShell.hidden = isAI || browserShell.dataset.hasNavigated !== "true";
-  document.querySelector("main").hidden = isAI || browserShell.dataset.hasNavigated === "true";
+  musicWorkspace.hidden = !isMusic;
+  browserShell.hidden = isAI || isMusic || browserShell.dataset.hasNavigated !== "true";
+  document.querySelector("main").hidden = isAI || isMusic || browserShell.dataset.hasNavigated === "true";
 
-  navAI.classList.toggle("active", isAI);
-  navBrowser.classList.toggle("active", !isAI);
-  navAI.removeAttribute("aria-current");
-  navBrowser.removeAttribute("aria-current");
-  (isAI ? navAI : navBrowser).setAttribute("aria-current", "page");
+  for (const [button, active] of [[navAI,isAI],[navMusic,isMusic],[navBrowser,!isAI && !isMusic]]) {
+    button.classList.toggle("active", active);
+    button.removeAttribute("aria-current");
+    if (active) button.setAttribute("aria-current", "page");
+  }
   panel.classList.remove("open");
 
   if (isAI) aiInput.focus();
+  if (isMusic) openMusicApp();
+}
+
+async function openMusicApp() {
+  if (musicFrame) return;
+  if (musicOpenPromise) return musicOpenPromise;
+  musicOpenPromise = (async () => {
+    try {
+      browserStatus.textContent = "starting Autumn Music...";
+      await initializeRuntime();
+      musicFrame = controller.createFrame(musicFrameElement, {
+        plugins: [
+          new HistoryCompatibilityPluginClass(),
+          new UrlMetadataCodecPluginClass(),
+          new ScramjetUtilsAPI.UrlWatcherPlugin(() => {}),
+          new ScramjetUtilsAPI.HttpCachePlugin()
+        ]
+      });
+      musicFrame.go("https://soundcloud.com/");
+    } catch (error) {
+      musicWorkspace.insertAdjacentHTML("beforeend", "");
+      console.error("[Autumn Music]", error);
+      musicFrameElement.src = "https://soundcloud.com/";
+    } finally {
+      musicOpenPromise = null;
+    }
+  })();
+  return musicOpenPromise;
 }
 
 navBrowser.addEventListener("click", () => switchApp("browser"));
+navMusic.addEventListener("click", () => switchApp("music"));
 navAI.addEventListener("click", () => switchApp("ai"));
 navSettings.addEventListener("click", () => {
   switchApp("browser");
