@@ -1729,6 +1729,9 @@ aiForm.addEventListener("submit", async event => {
         const failureText = await response.text();
         let failure = {};
         try { failure = JSON.parse(failureText); } catch {}
+        if (Number(failure.provider_status) === 503 && /high demand|experiencing high demand/i.test(String(failure.details || ""))) {
+          throw new Error("Autumn AI is experiencing high demand");
+        }
         const detail = failure.details ? " · " + failure.details : "";
         const providerStatus = failure.provider_status ? " (provider HTTP " + failure.provider_status + ")" : "";
         throw new Error((failure.error || ("AI request failed (HTTP " + response.status + ").")) + providerStatus + detail);
@@ -1782,6 +1785,9 @@ aiForm.addEventListener("submit", async event => {
       catch { throw new Error("The AI server returned an unreadable response."); }
 
       if (!response.ok) {
+        if (Number(data.provider_status) === 503 && /high demand|experiencing high demand/i.test(String(data.details || ""))) {
+          throw new Error("Autumn AI is experiencing high demand");
+        }
         const detail = data.details ? " · " + data.details : "";
         const providerStatus = data.provider_status ? " (provider HTTP " + data.provider_status + ")" : "";
         throw new Error((data.error || ("AI request failed (HTTP " + response.status + ").")) + providerStatus + detail);
