@@ -1721,29 +1721,86 @@ aiForm.addEventListener("submit", async event => {
       })
     });
 
-    const bodyText = await response.text();
     let data;
-    try { data = JSON.parse(bodyText); }
-    catch { throw new Error("The AI server returned an unreadable response."); }
+    let finalText = "";
 
-    if (!response.ok) {
-      const detail = data.details ? " · " + data.details : "";
-      const providerStatus = data.provider_status ? " (provider HTTP " + data.provider_status + ")" : "";
-      throw new Error((data.error || ("AI request failed (HTTP " + response.status + ").")) + providerStatus + detail);
-    }
-    if (typeof data.text !== "string" || !data.text.trim()) {
-      throw new Error("The AI server did not return a message.");
+    if (aiModel.value === "gemini-ap") {
+      if (!response.ok) {
+        const failureText = await response.text();
+        let failure = {};
+        try { failure = JSON.parse(failureText); } catch {}
+        const detail = failure.details ? " · " + failure.details : "";
+        const providerStatus = failure.provider_status ? " (provider HTTP " + failure.provider_status + ")" : "";
+        throw new Error((failure.error || ("AI request failed (HTTP " + response.status + ").")) + providerStatus + detail);
+      }
+      if (!response.body) throw new Error("Your browser could not read the AI response stream.");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      const bubble = pending.querySelector(".ai-bubble");
+      let streamDone = false;
+
+      const handleStreamBlock = block => {
+        const payload = block.split(/\r?\n/)
+          .filter(line => line.startsWith("data:"))
+          .map(line => line.slice(5).trim())
+          .join("\n");
+        if (!payload) return;
+        let eventData;
+        try { eventData = JSON.parse(payload); } catch { return; }
+
+        if (eventData.type === "delta" && typeof eventData.text === "string") {
+          finalText += eventData.text;
+          bubble.textContent = finalText;
+          aiStatus.textContent = "Autumn AP is responding…";
+        } else if (eventData.type === "done") {
+          streamDone = true;
+          if (typeof eventData.text === "string") finalText = eventData.text;
+          data = eventData;
+        } else if (eventData.type === "error") {
+          throw new Error(eventData.error || "gemini_stream_failed");
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() || "";
+        for (const block of blocks) handleStreamBlock(block);
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) handleStreamBlock(buffer);
+      if (!streamDone || !finalText.trim()) {
+        throw new Error("Autumn AP's response stream ended before completion.");
+      }
+    } else {
+      const bodyText = await response.text();
+      try { data = JSON.parse(bodyText); }
+      catch { throw new Error("The AI server returned an unreadable response."); }
+
+      if (!response.ok) {
+        const detail = data.details ? " · " + data.details : "";
+        const providerStatus = data.provider_status ? " (provider HTTP " + data.provider_status + ")" : "";
+        throw new Error((data.error || ("AI request failed (HTTP " + response.status + ").")) + providerStatus + detail);
+      }
+      if (typeof data.text !== "string" || !data.text.trim()) {
+        throw new Error("The AI server did not return a message.");
+      }
+      finalText = data.text;
     }
 
     const actualModel = data.assistant || data.model || aiModel.value;
     const modelOption = [...aiModel.options].find(option => option.value === actualModel);
     const modelLabel = modelOption?.text || actualModel;
-    renderAIText(pending.querySelector(".ai-bubble"), data.text);
+    renderAIText(pending.querySelector(".ai-bubble"), finalText);
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
     attribution.textContent = modelOption?.text.split(" · ")[0] || actualModel;
     pending.querySelector(".ai-message-content").append(attribution);
-    aiConversation.push({ role: "assistant", content: data.text, model: actualModel });
+    aiConversation.push({ role: "assistant", content: finalText, model: actualModel });
     saveAIConversation();
     aiStatus.textContent = "Reply complete · " + modelLabel;
   } catch (error) {
