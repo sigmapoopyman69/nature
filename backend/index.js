@@ -34,6 +34,19 @@ const AI_ASSISTANTS = {
   }
 };
 
+const GEMINI_MODELS = {
+  "gemini-hydrogen": {
+    name: "Gemini 4 Hydrogen",
+    model: "gemini-4-hydrogen",
+    system: "You are Gemini 4 Hydrogen in Autumn, a helpful, accurate, and thoughtful AI assistant. Answer directly, explain clearly, and acknowledge uncertainty instead of guessing."
+  },
+  "gemini-neon": {
+    name: "Gemini 4 Neon",
+    model: "gemini-4-neon",
+    system: "You are Gemini 4 Neon in Autumn, a helpful, accurate, and thoughtful AI assistant. Provide strong reasoning, useful detail, and clear explanations while acknowledging uncertainty instead of guessing."
+  }
+};
+
 // Wisp configuration
 wisp.options.stream_limit_total = 128;
 wisp.options.stream_limit_per_host = 32;
@@ -121,18 +134,12 @@ async function handleAIChat(req, res) {
     return sendJSON(res, 429, { error: "rate_limit_exceeded" }, FRONTEND_ORIGIN);
   }
 
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-  if (!accountId || !apiToken) {
-    console.error("[AUTUMN AI] Cloudflare account ID or API token is missing");
-    return sendJSON(res, 503, { error: "ai_not_configured" }, FRONTEND_ORIGIN);
-  }
-
   try {
     const payload = await readAIRequest(req);
     const assistantId = payload?.assistant || payload?.model;
     const assistant = AI_ASSISTANTS[assistantId];
-    if (!assistant) {
+    const gemini = GEMINI_MODELS[assistantId];
+    if (!assistant && !gemini) {
       return sendJSON(res, 400, { error: "unsupported_assistant" }, FRONTEND_ORIGIN);
     }
 
@@ -180,6 +187,79 @@ async function handleAIChat(req, res) {
 
     if (!messages.some(message => message.role === "user")) {
       return sendJSON(res, 400, { error: "missing_user_message" }, FRONTEND_ORIGIN);
+    }
+
+    if (gemini) {
+      const geminiKey = process.env.GEMINI_API_KEY;
+      if (!geminiKey) {
+        console.error("[AUTUMN AI] Gemini API key is missing");
+        return sendJSON(res, 503, { error: "gemini_not_configured" }, FRONTEND_ORIGIN);
+      }
+      if (messages.some(message => typeof message.content !== "string")) {
+        return sendJSON(res, 400, { error: "gemini_text_messages_only" }, FRONTEND_ORIGIN);
+      }
+
+      const input = messages.map(message => ({
+        type: message.role === "user" ? "user_input" : "model_output",
+        content: [{ type: "text", text: message.content }]
+      }));
+
+      console.log("[AUTUMN AI] Request:", gemini.name, gemini.model);
+      const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": geminiKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: gemini.model,
+          system_instruction: gemini.system,
+          input,
+          store: false,
+          generation_config: { max_output_tokens: 1200 }
+        }),
+        signal: AbortSignal.timeout(90000)
+      });
+
+      const result = await upstream.json().catch(() => ({}));
+      if (!upstream.ok || result?.status === "failed") {
+        const providerMessage = result?.error?.message || result?.message || "Gemini API request failed";
+        console.error("[AUTUMN AI] Gemini HTTP status:", upstream.status);
+        console.error("[AUTUMN AI] Gemini error:", String(providerMessage).slice(0, 300));
+        return sendJSON(res, 502, {
+          error: "gemini_provider_error",
+          provider_status: upstream.status,
+          details: String(providerMessage).slice(0, 240)
+        }, FRONTEND_ORIGIN);
+      }
+
+      const answer = result?.output_text ||
+        (Array.isArray(result?.output)
+          ? result.output.flatMap(step => Array.isArray(step?.content) ? step.content : [])
+              .filter(part => part?.type === "text" && typeof part.text === "string")
+              .map(part => part.text).join("\n")
+          : "");
+
+      if (typeof answer !== "string" || !answer.trim()) {
+        console.error("[AUTUMN AI] Gemini returned no message content");
+        return sendJSON(res, 502, { error: "empty_ai_response" }, FRONTEND_ORIGIN);
+      }
+
+      console.log("[AUTUMN AI] Response completed:", gemini.name);
+      return sendJSON(res, 200, {
+        text: answer,
+        model: assistantId,
+        model_id: gemini.model,
+        assistant: assistantId,
+        provider: "google"
+      }, FRONTEND_ORIGIN);
+    }
+
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+    if (!accountId || !apiToken) {
+      console.error("[AUTUMN AI] Cloudflare account ID or API token is missing");
+      return sendJSON(res, 503, { error: "ai_not_configured" }, FRONTEND_ORIGIN);
     }
 
     console.log("[AUTUMN AI] Request:", assistant.name, assistant.model);
@@ -286,7 +366,8 @@ const server = http.createServer((req, res) => {
       status: "online",
       service: "autumn-wisp",
       port: PORT,
-      ai_configured: Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN)
+      ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY),
+      gemini_configured: Boolean(process.env.GEMINI_API_KEY)
     });
 
     res.writeHead(200, {
@@ -485,5 +566,6 @@ server.listen(PORT, "0.0.0.0", () => {
     "Cloudflare Workers AI:",
     process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN ? "CONFIGURED" : "MISSING"
   );
+  console.log("Google Gemini API:", process.env.GEMINI_API_KEY ? "CONFIGURED" : "MISSING");
   console.log("--------------------------------");
 });
