@@ -1043,7 +1043,10 @@ chatAuthForm.addEventListener("submit", async event => {
     await connectChatSocket();
     await loadChatConversation();
   } catch (error) {
-    document.getElementById("chatTopSubtitle").textContent = chatErrorText(error);
+    const message = chatErrorText(error);
+    chatAuthStatus.textContent = message;
+    document.getElementById("chatTopSubtitle").textContent = message;
+    console.error("[Autumn Chat] Sign-in failed:", error);
   } finally {
     chatAuthSubmit.disabled = false;
   }
