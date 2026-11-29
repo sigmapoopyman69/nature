@@ -618,23 +618,101 @@ function saveAIConversation() {
   }
 }
 
-function renderAIText(element, content) {
-  element.replaceChildren();
+function appendAIInlineText(parent, content) {
   const pattern = /\*\*([^*\n]+)\*\*/g;
   let cursor = 0;
   let match;
   while ((match = pattern.exec(content)) !== null) {
-    if (match.index > cursor) {
-      element.append(document.createTextNode(content.slice(cursor, match.index)));
-    }
+    if (match.index > cursor) parent.append(document.createTextNode(content.slice(cursor, match.index)));
     const strong = document.createElement("strong");
     strong.textContent = match[1];
-    element.append(strong);
+    parent.append(strong);
     cursor = pattern.lastIndex;
   }
-  if (cursor < content.length) element.append(document.createTextNode(content.slice(cursor)));
+  if (cursor < content.length) parent.append(document.createTextNode(content.slice(cursor)));
 }
 
+function renderAIText(element, content) {
+  element.replaceChildren();
+  const fencePattern = /\`\`\`([^\n]*)\n([\s\S]*?)\`\`\`/g;
+  let cursor = 0;
+  let match;
+  while ((match = fencePattern.exec(content)) !== null) {
+    if (match.index > cursor) {
+      const textNode = document.createElement("div");
+      textNode.className = "ai-rich-text";
+      appendAIInlineText(textNode, content.slice(cursor, match.index));
+      element.append(textNode);
+    }
+
+    const language = (match[1] || "").trim().split(/\s+/)[0].slice(0, 24);
+    const codeText = match[2].replace(/\n$/, "");
+    const panel = document.createElement("div");
+    panel.className = "ai-code-panel";
+
+    const header = document.createElement("div");
+    header.className = "ai-code-header";
+    const languageLabel = document.createElement("span");
+    languageLabel.textContent = language || "Code";
+    const actions = document.createElement("div");
+    actions.className = "ai-code-actions";
+
+    const copyButton = document.createElement("button");
+    copyButton.type = "button";
+    copyButton.textContent = "Copy";
+    copyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(codeText);
+        copyButton.textContent = "Copied!";
+        setTimeout(() => { copyButton.textContent = "Copy"; }, 1400);
+      } catch {
+        copyButton.textContent = "Copy unavailable";
+      }
+    });
+
+    const downloadButton = document.createElement("button");
+    downloadButton.type = "button";
+    downloadButton.textContent = "Download";
+    downloadButton.addEventListener("click", () => {
+      const extensionByLanguage = {
+        javascript: "js", js: "js", typescript: "ts", ts: "ts",
+        python: "py", py: "py", html: "html", css: "css",
+        json: "json", jsonc: "json", java: "java", c: "c",
+        cpp: "cpp", csharp: "cs", cs: "cs", rust: "rs", go: "go",
+        bash: "sh", sh: "sh", sql: "sql", xml: "xml", yaml: "yml",
+        markdown: "md", md: "md"
+      };
+      const extension = extensionByLanguage[language.toLowerCase()] || "txt";
+      const blob = new Blob([codeText], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "autumn-code." + extension;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    actions.append(copyButton, downloadButton);
+    header.append(languageLabel, actions);
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    code.textContent = codeText;
+    if (language) code.className = "language-" + language.replace(/[^a-z0-9_-]/gi, "");
+    pre.append(code);
+    panel.append(header, pre);
+    element.append(panel);
+    cursor = fencePattern.lastIndex;
+  }
+
+  if (cursor < content.length) {
+    const textNode = document.createElement("div");
+    textNode.className = "ai-rich-text";
+    appendAIInlineText(textNode, content.slice(cursor));
+    element.append(textNode);
+  }
+}
 function addAIMessage(role, content, isError = false, model = null, images = []) {
   const row = document.createElement("div");
   row.className = "ai-message " + role + (isError ? " error" : "");
@@ -667,7 +745,7 @@ function addAIMessage(role, content, isError = false, model = null, images = [])
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
     const option = [...aiModel.options].find(item => item.value === model);
-    attribution.textContent = option?.text || model;
+    attribution.textContent = option?.text.split(" · ")[0] || model;
     messageContent.append(attribution);
   }
 
@@ -1649,7 +1727,9 @@ aiForm.addEventListener("submit", async event => {
     catch { throw new Error("The AI server returned an unreadable response."); }
 
     if (!response.ok) {
-      throw new Error(data.error || ("AI request failed (HTTP " + response.status + ")."));
+      const detail = data.details ? " · " + data.details : "";
+      const providerStatus = data.provider_status ? " (provider HTTP " + data.provider_status + ")" : "";
+      throw new Error((data.error || ("AI request failed (HTTP " + response.status + ").")) + providerStatus + detail);
     }
     if (typeof data.text !== "string" || !data.text.trim()) {
       throw new Error("The AI server did not return a message.");
@@ -1661,7 +1741,7 @@ aiForm.addEventListener("submit", async event => {
     renderAIText(pending.querySelector(".ai-bubble"), data.text);
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
-    attribution.textContent = modelOption?.text || actualModel;
+    attribution.textContent = modelOption?.text.split(" · ")[0] || actualModel;
     pending.querySelector(".ai-message-content").append(attribution);
     aiConversation.push({ role: "assistant", content: data.text, model: actualModel });
     saveAIConversation();
