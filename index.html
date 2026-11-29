@@ -115,6 +115,16 @@
     .ai-compose{display:flex;align-items:flex-end;gap:10px;padding:10px 11px 10px 16px;border:1px solid rgba(255,232,210,.17);border-radius:16px;background:rgba(29,24,21,.92);box-shadow:0 12px 45px rgba(0,0,0,.22);transition:border-color .2s}
     .ai-compose:focus-within{border-color:rgba(231,153,91,.55)}
     #aiInput{flex:1;min-width:0;max-height:150px;resize:vertical;border:0;outline:0;background:transparent;color:#fff1e4;font:13px/1.6 "DM Sans",sans-serif;padding:7px 0}
+    #aiAttach{width:36px;height:36px;flex:none;border:1px solid rgba(231,196,164,.15);border-radius:10px;background:#33271f;color:#e7b184;font-size:19px;cursor:pointer}
+    #aiAttach:disabled{opacity:.45;cursor:default}
+    #aiImageInput{display:none}
+    .ai-attachments{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 9px}
+    .ai-attachment{display:flex;align-items:center;gap:7px;max-width:220px;padding:5px 7px;border:1px solid rgba(231,196,164,.14);border-radius:9px;background:#29211b;color:#d9c6b4;font-size:10px}
+    .ai-attachment img,.ai-message-images img{width:42px;height:42px;object-fit:cover;border-radius:6px}
+    .ai-attachment span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ai-attachment-remove{border:0;background:transparent;color:#e2a77b;font-size:17px;cursor:pointer}
+    .ai-message-images{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+    .ai-message-images img{width:112px;height:88px;border:1px solid rgba(231,196,164,.16)}
     #aiInput::placeholder{color:rgba(238,221,205,.38)}
     #aiSend{width:39px;height:39px;flex:none;border:0;border-radius:11px;background:linear-gradient(135deg,#e6a064,#c66c3c);color:#21140e;font-size:17px;font-weight:700;cursor:pointer}
     #aiSend:disabled{opacity:.45;cursor:default}
@@ -351,7 +361,10 @@
       <div class="ai-messages" id="aiMessages" aria-live="polite"></div>
       <div class="ai-compose-wrap">
         <div class="ai-status" id="aiStatus" role="status">Choose a model and start a conversation.</div>
+        <div class="ai-attachments" id="aiAttachments" hidden aria-label="Images attached to next message"></div>
         <form class="ai-compose" id="aiForm">
+          <input id="aiImageInput" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+          <button id="aiAttach" type="button" aria-label="Attach images" title="Attach images">＋</button>
           <textarea id="aiInput" rows="1" maxlength="12000" placeholder="Message Autumn AI..." aria-label="Message Autumn AI"></textarea>
           <button id="aiSend" type="submit" aria-label="Send message">↑</button>
         </form>
