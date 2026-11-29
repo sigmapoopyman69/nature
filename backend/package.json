@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@mercuryworkshop/wisp-js": "0.5.3",
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.7",
+    "ws": "^8.18.3"
   }
 }
