@@ -223,26 +223,50 @@ async function handleAIChat(req, res) {
 
       const result = await upstream.json().catch(() => ({}));
       if (!upstream.ok || result?.status === "failed") {
-        const providerMessage = result?.error?.message || result?.message || "Gemini API request failed";
+        const providerMessage = result?.error?.message ||
+          (Array.isArray(result?.errors) ? result.errors.map(item => item?.message || item?.code).filter(Boolean).join("; ") : "") ||
+          result?.message || JSON.stringify(result).slice(0, 300) || "Gemini API request failed";
         console.error("[AUTUMN AI] Gemini HTTP status:", upstream.status);
-        console.error("[AUTUMN AI] Gemini error:", String(providerMessage).slice(0, 300));
+        console.error("[AUTUMN AI] Gemini error:", String(providerMessage).slice(0, 500));
         return sendJSON(res, 502, {
           error: "gemini_provider_error",
           provider_status: upstream.status,
-          details: String(providerMessage).slice(0, 240)
+          details: String(providerMessage).slice(0, 400)
         }, FRONTEND_ORIGIN);
       }
 
-      const answer = result?.output_text ||
-        (Array.isArray(result?.output)
-          ? result.output.flatMap(step => Array.isArray(step?.content) ? step.content : [])
-              .filter(part => part?.type === "text" && typeof part.text === "string")
-              .map(part => part.text).join("\n")
-          : "");
+      // Raw Interactions REST responses expose model output in steps[].content[].
+      const stepText = Array.isArray(result?.steps)
+        ? result.steps
+            .filter(step => step?.type === "model_output")
+            .flatMap(step => Array.isArray(step?.content) ? step.content : [])
+            .filter(part => part?.type === "text" && typeof part.text === "string")
+            .map(part => part.text)
+            .join("\n")
+        : "";
+      const legacyText = Array.isArray(result?.output)
+        ? result.output.flatMap(step => Array.isArray(step?.content) ? step.content : [])
+            .filter(part => part?.type === "text" && typeof part.text === "string")
+            .map(part => part.text).join("\n")
+        : "";
+      const answer = result?.output_text || stepText || legacyText;
 
       if (typeof answer !== "string" || !answer.trim()) {
-        console.error("[AUTUMN AI] Gemini returned no message content");
-        return sendJSON(res, 502, { error: "empty_ai_response" }, FRONTEND_ORIGIN);
+        const responseStatus = result?.status || "unknown";
+        const responseErrors = Array.isArray(result?.errors)
+          ? result.errors.map(item => item?.message || item?.code).filter(Boolean).join("; ")
+          : (result?.error?.message || result?.message || "No text was present in the completed interaction.");
+        console.error("[AUTUMN AI] Gemini returned no text. Status:", responseStatus);
+        console.error("[AUTUMN AI] Gemini response shape:", JSON.stringify({
+          status: result?.status,
+          keys: Object.keys(result || {}),
+          stepTypes: Array.isArray(result?.steps) ? result.steps.map(step => step?.type) : []
+        }).slice(0, 1000));
+        return sendJSON(res, 502, {
+          error: "empty_ai_response",
+          details: String(responseErrors).slice(0, 240),
+          interaction_status: responseStatus
+        }, FRONTEND_ORIGIN);
       }
 
       console.log("[AUTUMN AI] Response completed:", gemini.name);
