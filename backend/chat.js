@@ -77,6 +77,19 @@ export function createChatService(server, frontendOrigin) {
           created_at INTEGER NOT NULL
         )`);
         await query("CREATE INDEX IF NOT EXISTS user_timeouts_expiry_idx ON user_timeouts(expires_at)");
+        const userColumns = await query("PRAGMA table_info(users)");
+        if (!userColumns.some(column => column.name === "avatar_media_id")) await query("ALTER TABLE users ADD COLUMN avatar_media_id INTEGER");
+        const messageColumns = await query("PRAGMA table_info(messages)");
+        if (!messageColumns.some(column => column.name === "media_id")) await query("ALTER TABLE messages ADD COLUMN media_id INTEGER");
+        await query(`CREATE TABLE IF NOT EXISTS chat_media (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          mime TEXT NOT NULL,
+          data TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'message' CHECK(kind IN ('message','avatar')),
+          created_at INTEGER NOT NULL
+        )`);
+        await query("CREATE INDEX IF NOT EXISTS chat_media_owner_idx ON chat_media(owner_id)");
         await query("UPDATE users SET role='admin' WHERE username='ebert_autumndev' COLLATE NOCASE");
       })().catch(error => {
         moderationSchemaReady = null;
@@ -89,7 +102,7 @@ export function createChatService(server, frontendOrigin) {
   async function userForToken(token) {
     if (!token || token.length > 200) return null;
     const rows = await query(
-      "SELECT u.id, u.username, u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+      "SELECT u.id, u.username, u.role, u.avatar_media_id AS avatarMediaId FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
       [hash(token), Date.now()]
     );
     return rows[0] || null;
@@ -113,7 +126,13 @@ export function createChatService(server, frontendOrigin) {
     const timeoutRows = await query("SELECT expires_at FROM user_timeouts WHERE user_id=? AND expires_at>?", [sender.id, Date.now()]);
     if (timeoutRows.length) throw new Error("user_timed_out");
     const content = typeof body.content === "string" ? body.content.trim() : "";
-    if (!content || content.length > MAX_MESSAGE) throw new Error("invalid_message");
+    const mediaId = body.mediaId == null ? null : Number(body.mediaId);
+    if ((!content && !mediaId) || content.length > MAX_MESSAGE ||
+        (mediaId !== null && (!Number.isSafeInteger(mediaId) || mediaId < 1))) throw new Error("invalid_message");
+    if (mediaId !== null) {
+      const owned = await query("SELECT id FROM chat_media WHERE id=? AND owner_id=? AND kind='message'", [mediaId, sender.id]);
+      if (!owned.length) throw new Error("media_not_found");
+    }
     const now = Date.now();
     const previous = lastMessageAt.get(sender.id) || 0;
     if (now - previous < 650) throw new Error("message_rate_limited");
@@ -133,13 +152,13 @@ export function createChatService(server, frontendOrigin) {
       if (!friendship.length) throw new Error("not_friends");
     }
     const result = await query(
-      "INSERT INTO messages (channel, sender_id, recipient_id, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
-      [channel, sender.id, recipientId, content, now]
+      "INSERT INTO messages (channel, sender_id, recipient_id, content, created_at, media_id) VALUES (?,?,?,?,?,?) RETURNING id",
+      [channel, sender.id, recipientId, content || " ", now, mediaId]
     );
     const message = {
       id: result?.[0]?.id || null,
       channel, senderId: sender.id, sender: sender.username,
-      recipientId, content, createdAt: now
+      recipientId, content, mediaId, createdAt: now
     };
     if (channel) broadcast({ type: "message", message });
     else {
@@ -147,6 +166,11 @@ export function createChatService(server, frontendOrigin) {
       deliver(recipientId, { type: "message", message });
     }
     return message;
+  }
+
+  function chatBroadcastProfile(userId, avatarMediaId) {
+    deliver(userId, { type: "profile", userId, avatarMediaId });
+    broadcast({ type: "profile", userId, avatarMediaId });
   }
 
   function deliver(userId, data) {
@@ -275,7 +299,7 @@ export function createChatService(server, frontendOrigin) {
         const body = await readBody(req);
         const username = String(body.username || "").trim();
         const password = String(body.password || "");
-        const rows = await query("SELECT id, username, role, password_hash, password_salt FROM users WHERE username=? COLLATE NOCASE", [username]);
+        const rows = await query("SELECT id, username, role, avatar_media_id AS avatarMediaId, password_hash, password_salt FROM users WHERE username=? COLLATE NOCASE", [username]);
         const record = rows[0];
         if (!record || password.length > 128) {
           json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
@@ -286,7 +310,7 @@ export function createChatService(server, frontendOrigin) {
           json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
         }
         const token = await issueSession(record.id);
-        json(res, 200, { token, user: { id: record.id, username: record.username, role: record.role || "member" } }, frontendOrigin);
+        json(res, 200, { token, user: { id: record.id, username: record.username, role: record.role || "member", avatarMediaId: record.avatarMediaId || null } }, frontendOrigin);
         return true;
       }
 
@@ -297,6 +321,80 @@ export function createChatService(server, frontendOrigin) {
       if (!user) {
         json(res, 401, { error: "not_authenticated" }, frontendOrigin);
         return true;
+      }
+      if (path === "/chat/media" && req.method === "POST") {
+        const body = await readBody(req, 1_100_000);
+        const mime = String(body.mime || "").toLowerCase();
+        const encoded = String(body.data || "");
+        if (!new Set(["image/jpeg","image/png","image/webp","image/gif"]).has(mime) || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+          json(res, 400, { error: "invalid_media" }, frontendOrigin); return true;
+        }
+        const bytes = Buffer.from(encoded, "base64");
+        if (!bytes.length || bytes.length > 750 * 1024) { json(res, 413, { error: "media_too_large" }, frontendOrigin); return true; }
+        const result = await query("INSERT INTO chat_media (owner_id,mime,data,kind,created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [user.id,mime,bytes.toString("base64"),"message",Date.now()]);
+        json(res,201,{mediaId:result?.[0]?.id},frontendOrigin); return true;
+      }
+      if (path === "/chat/avatar" && req.method === "POST") {
+        const body = await readBody(req, 1_100_000);
+        const mime = String(body.mime || "").toLowerCase();
+        const encoded = String(body.data || "");
+        if (!new Set(["image/jpeg","image/png","image/webp"]).has(mime) || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+          json(res,400,{error:"invalid_media"},frontendOrigin); return true;
+        }
+        const bytes = Buffer.from(encoded,"base64");
+        if (!bytes.length || bytes.length > 500*1024) { json(res,413,{error:"media_too_large"},frontendOrigin); return true; }
+        const result = await query("INSERT INTO chat_media (owner_id,mime,data,kind,created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [user.id,mime,bytes.toString("base64"),"avatar",Date.now()]);
+        const mediaId=result?.[0]?.id;
+        await query("UPDATE users SET avatar_media_id=? WHERE id=?",[mediaId,user.id]);
+        chatBroadcastProfile(user.id,mediaId);
+        json(res,200,{mediaId},frontendOrigin); return true;
+      }
+      if (path.startsWith("/chat/media/") && req.method === "GET") {
+        const mediaId=Number(path.split("/").pop());
+        if (!Number.isSafeInteger(mediaId)||mediaId<1) { json(res,404,{error:"media_not_found"},frontendOrigin); return true; }
+        const rows=await query("SELECT id,owner_id,mime,data,kind FROM chat_media WHERE id=?",[mediaId]);
+        const media=rows[0];
+        if (!media) { json(res,404,{error:"media_not_found"},frontendOrigin); return true; }
+        if (media.kind!=="avatar" && media.owner_id!==user.id) {
+          const access=await query("SELECT id FROM messages WHERE media_id=? AND (channel IS NOT NULL OR sender_id=? OR recipient_id=?) LIMIT 1",[mediaId,user.id,user.id]);
+          if (!access.length) { json(res,403,{error:"media_forbidden"},frontendOrigin); return true; }
+        }
+        json(res,200,{mime:media.mime,data:media.data},frontendOrigin); return true;
+      }
+      if (path === "/chat/gifs" && req.method === "GET") {
+        const key=process.env.TENOR_API_KEY;
+        if (!key) { json(res,503,{error:"gif_search_not_configured"},frontendOrigin); return true; }
+        const q=(url.searchParams.get("q")||"autumn").trim().slice(0,80);
+        const endpoint=new URL("https://tenor.googleapis.com/v2/search");
+        endpoint.search=new URLSearchParams({q,key,client_key:"autumn_chat",limit:"16",media_filter:"gif,tinygif"}).toString();
+        const response=await fetch(endpoint,{signal:AbortSignal.timeout(12000)});
+        if (!response.ok) throw new Error("gif_search_failed");
+        const payload=await response.json();
+        const gifs=(payload.results||[]).map(item=>({id:String(item.id),title:String(item.content_description||"GIF").slice(0,80),url:item.media_formats?.gif?.url||item.media_formats?.mediumgif?.url||"",preview:item.media_formats?.tinygif?.url||item.media_formats?.gif?.url||""})).filter(item=>item.url&&item.preview);
+        json(res,200,{gifs},frontendOrigin); return true;
+      }
+      if (path === "/chat/gifs/import" && req.method === "POST") {
+        const body=await readBody(req,4096);
+        let remote; try { remote=new URL(String(body.url||"")); } catch { remote=null; }
+        if (!remote||remote.protocol!=="https:"||remote.hostname!=="media.tenor.com") { json(res,400,{error:"invalid_gif_source"},frontendOrigin); return true; }
+        const response=await fetch(remote,{signal:AbortSignal.timeout(12000),headers:{Accept:"image/gif"}});
+        if (!response.ok) throw new Error("gif_download_failed");
+        if (Number(response.headers.get("content-length")||0)>750*1024) { json(res,413,{error:"media_too_large"},frontendOrigin); return true; }
+        const reader=response.body.getReader(), chunks=[]; let size=0;
+        while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>750*1024){await reader.cancel();json(res,413,{error:"media_too_large"},frontendOrigin);return true;}chunks.push(Buffer.from(value));}
+        const bytes=Buffer.concat(chunks), mime=(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+        if(mime!=="image/gif"||!bytes.length){json(res,400,{error:"invalid_gif"},frontendOrigin);return true;}
+        const result=await query("INSERT INTO chat_media (owner_id,mime,data,kind,created_at) VALUES (?,?,?,?,?) RETURNING id",[user.id,mime,bytes.toString("base64"),"message",Date.now()]);
+        json(res,201,{mediaId:result?.[0]?.id},frontendOrigin); return true;
+      }
+      if (path === "/chat/members" && req.method === "GET") {
+        const rows=await query("SELECT id,username,avatar_media_id AS avatarMediaId FROM users ORDER BY username COLLATE NOCASE LIMIT 200");
+        const now=Date.now();
+        const members=rows.map(member=>({...member,online:now-(lastSeen.get(member.id)||0)<ONLINE_TIMEOUT}));
+        members.sort((a,b)=>Number(b.online)-Number(a.online)||a.username.localeCompare(b.username));
+        json(res,200,{members},frontendOrigin); return true;
       }
       if (path === "/chat/logout" && req.method === "POST") {
         const token = (req.headers.authorization || "").slice(7);
@@ -394,7 +492,7 @@ export function createChatService(server, frontendOrigin) {
         if (channel) {
           if (!CHANNELS.has(channel)) { json(res, 400, { error: "invalid_channel" }, frontendOrigin); return true; }
           rows = await query(
-            "SELECT m.id,m.channel,m.sender_id AS senderId,u.username AS sender,m.content,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.channel=? ORDER BY m.id DESC LIMIT 80",
+            "SELECT m.id,m.channel,m.sender_id AS senderId,u.username AS sender,u.avatar_media_id AS avatarMediaId,m.content,m.media_id AS mediaId,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.channel=? ORDER BY m.id DESC LIMIT 80",
             [channel]
           );
         } else if (Number.isSafeInteger(friendId) && friendId > 0) {
@@ -404,7 +502,7 @@ export function createChatService(server, frontendOrigin) {
           );
           if (!friendship.length) { json(res, 403, { error: "not_friends" }, frontendOrigin); return true; }
           rows = await query(
-            "SELECT m.id,m.sender_id AS senderId,u.username AS sender,m.recipient_id AS recipientId,m.content,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE (m.sender_id=? AND m.recipient_id=?) OR (m.sender_id=? AND m.recipient_id=?) ORDER BY m.id DESC LIMIT 80",
+            "SELECT m.id,m.sender_id AS senderId,u.username AS sender,u.avatar_media_id AS avatarMediaId,m.recipient_id AS recipientId,m.content,m.media_id AS mediaId,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE (m.sender_id=? AND m.recipient_id=?) OR (m.sender_id=? AND m.recipient_id=?) ORDER BY m.id DESC LIMIT 80",
             [user.id, friendId, friendId, user.id]
           );
         } else {
