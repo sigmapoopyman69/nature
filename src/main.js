@@ -275,8 +275,9 @@ async function initializeRuntime() {
 
     UrlMetadataCodecPluginClass = UrlMetadataCodecPlugin;
 
-    // Report actual media playback from inside the proxied SoundCloud page.
-    // The parent validates the message source against the Music iframe.
+    // Detect playback in SoundCloud's page and any same-origin player frames.
+    // Media events are supplemented by polling because some players emit events
+    // from nested frames or update playback state without bubbling to the page.
     class MediaActivityPlugin extends ControllerAPI.ManagedPlugin {
       constructor() {
         super("autumn-media-activity", []);
@@ -288,9 +289,27 @@ async function initializeRuntime() {
           if (!context.isTopLevel) return;
           const pageWindow = context.window;
           const pageDocument = pageWindow.document;
+          let lastPlaying = null;
+          const scanDocument = (doc, win) => {
+            let playing = false;
+            try {
+              playing = [...doc.querySelectorAll("audio, video")]
+                .some(media => !media.paused && !media.ended && media.readyState >= 2);
+              if (!playing && win.navigator?.mediaSession?.playbackState === "playing") {
+                playing = true;
+              }
+              for (const child of win.frames) {
+                try {
+                  if (scanDocument(child.document, child)) playing = true;
+                } catch {}
+              }
+            } catch {}
+            return playing;
+          };
           const report = () => {
-            const playing = [...pageDocument.querySelectorAll("audio, video")]
-              .some(media => !media.paused && !media.ended && media.readyState >= 2);
+            const playing = scanDocument(pageDocument, pageWindow);
+            if (playing === lastPlaying) return;
+            lastPlaying = playing;
             try {
               pageWindow.parent.postMessage({
                 type: "autumn-music-playback",
@@ -298,9 +317,10 @@ async function initializeRuntime() {
               }, "*");
             } catch {}
           };
-          for (const eventName of ["playing", "pause", "ended", "emptied", "loadeddata"]) {
+          for (const eventName of ["play", "playing", "pause", "ended", "emptied", "loadeddata", "timeupdate", "canplay"]) {
             pageDocument.addEventListener(eventName, report, true);
           }
+          pageWindow.setInterval(report, 750);
           report();
         });
       }
@@ -813,7 +833,7 @@ diagButton.addEventListener("click", runBackendDiagnostics);
 function switchApp(app) {
   const isAI = app === "ai";
   const isMusic = app === "music";
-  const isPlaceholder = app === "movies";
+  const isPlaceholder = app === "placeholder";
   aiWorkspace.hidden = !isAI;
   musicWorkspace.hidden = !isMusic;
   placeholderWorkspace.hidden = !isPlaceholder;
