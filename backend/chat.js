@@ -305,7 +305,14 @@ export function createChatService(server, frontendOrigin) {
           [user.id, target.id, target.id, user.id]
         );
         if (existing.length) {
-          json(res, 409, { error: "friendship_exists" }, frontendOrigin); return true;
+          if (existing[0].status !== "declined") {
+            json(res, 409, { error: "friendship_exists" }, frontendOrigin); return true;
+          }
+          await query(
+            "UPDATE friendships SET requester_id=?,addressee_id=?,status='pending',created_at=? WHERE id=?",
+            [user.id, target.id, Date.now(), existing[0].id]
+          );
+          json(res, 201, { ok: true }, frontendOrigin); return true;
         }
         await query("INSERT INTO friendships (requester_id,addressee_id,status,created_at) VALUES (?,?,?,?)",
           [user.id, target.id, "pending", Date.now()]);
