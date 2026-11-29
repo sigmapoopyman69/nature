@@ -36,6 +36,7 @@ export function createChatService(server, frontendOrigin) {
   const socketTickets = new Map();
   const socketsByUser = new Map();
   const lastSeen = new Map();
+  const lastMessageAt = new Map();
 
   async function query(sql, params = []) {
     if (!accountId() || !apiToken() || !databaseId()) {
@@ -47,7 +48,7 @@ export function createChatService(server, frontendOrigin) {
       {
         method: "POST",
         headers: { "Authorization": "Bearer " + apiToken(), "Content-Type": "application/json" },
-        body: JSON.stringify({ sql, params }),
+        body: JSON.stringify({ sql, params: params.map(value => value === null ? null : String(value)) }),
         signal: AbortSignal.timeout(12000)
       }
     );
@@ -86,6 +87,9 @@ export function createChatService(server, frontendOrigin) {
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (!content || content.length > MAX_MESSAGE) throw new Error("invalid_message");
     const now = Date.now();
+    const previous = lastMessageAt.get(sender.id) || 0;
+    if (now - previous < 650) throw new Error("message_rate_limited");
+    lastMessageAt.set(sender.id, now);
     let channel = null;
     let recipientId = null;
     if (body.channel) {
@@ -257,6 +261,9 @@ export function createChatService(server, frontendOrigin) {
         return true;
       }
 
+      if (path === "/chat/count" && req.method === "GET") {
+        json(res, 200, { onlineCount: lastSeen.size }, frontendOrigin); return true;
+      }
       const user = await auth(req);
       if (!user) {
         json(res, 401, { error: "not_authenticated" }, frontendOrigin);
