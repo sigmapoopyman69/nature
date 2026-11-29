@@ -1,0 +1,370 @@
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { WebSocketServer, WebSocket } from "ws";
+
+const scrypt = promisify(scryptCallback);
+const CHANNELS = new Set(["general", "off-topic"]);
+const SESSION_DAYS = 30;
+const MAX_MESSAGE = 1200;
+const ONLINE_TIMEOUT = 75_000;
+
+function hash(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+function json(res, status, data, origin) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Vary": "Origin"
+  });
+  res.end(body);
+}
+function getRows(payload) {
+  return payload?.result?.[0]?.results || payload?.result?.results || [];
+}
+
+export function createChatService(server, frontendOrigin) {
+  const accountId = () => process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = () => process.env.CLOUDFLARE_D1_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN;
+  const databaseId = () => process.env.AUTUMN_D1_DATABASE_ID;
+  const wsServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const socketTickets = new Map();
+  const socketsByUser = new Map();
+  const lastSeen = new Map();
+
+  async function query(sql, params = []) {
+    if (!accountId() || !apiToken() || !databaseId()) {
+      throw new Error("chat_database_not_configured");
+    }
+    const response = await fetch(
+      "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId()) +
+      "/d1/database/" + encodeURIComponent(databaseId()) + "/query",
+      {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + apiToken(), "Content-Type": "application/json" },
+        body: JSON.stringify({ sql, params }),
+        signal: AbortSignal.timeout(12000)
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.success === false) {
+      console.error("[AUTUMN CHAT] D1 query failed:", response.status);
+      throw new Error("chat_database_error");
+    }
+    return getRows(data);
+  }
+
+  async function userForToken(token) {
+    if (!token || token.length > 200) return null;
+    const rows = await query(
+      "SELECT u.id, u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+      [hash(token), Date.now()]
+    );
+    return rows[0] || null;
+  }
+
+  async function auth(req) {
+    const header = req.headers.authorization || "";
+    if (!header.startsWith("Bearer ")) return null;
+    return userForToken(header.slice(7));
+  }
+
+  function issueSession(userId) {
+    const token = randomBytes(32).toString("base64url");
+    return query(
+      "INSERT INTO sessions (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)",
+      [hash(token), userId, Date.now() + SESSION_DAYS * 86400000, Date.now()]
+    ).then(() => token);
+  }
+
+  async function sendMessage(sender, body) {
+    const content = typeof body.content === "string" ? body.content.trim() : "";
+    if (!content || content.length > MAX_MESSAGE) throw new Error("invalid_message");
+    const now = Date.now();
+    let channel = null;
+    let recipientId = null;
+    if (body.channel) {
+      if (!CHANNELS.has(body.channel)) throw new Error("invalid_channel");
+      channel = body.channel;
+    } else {
+      recipientId = Number(body.recipientId);
+      if (!Number.isSafeInteger(recipientId) || recipientId === sender.id) throw new Error("invalid_recipient");
+      const friendship = await query(
+        "SELECT id FROM friendships WHERE status='accepted' AND ((requester_id=? AND addressee_id=?) OR (requester_id=? AND addressee_id=?)) LIMIT 1",
+        [sender.id, recipientId, recipientId, sender.id]
+      );
+      if (!friendship.length) throw new Error("not_friends");
+    }
+    const result = await query(
+      "INSERT INTO messages (channel, sender_id, recipient_id, content, created_at) VALUES (?,?,?,?,?)",
+      [channel, sender.id, recipientId, content, now]
+    );
+    const message = {
+      id: result?.meta?.last_row_id || null,
+      channel, senderId: sender.id, sender: sender.username,
+      recipientId, content, createdAt: now
+    };
+    if (channel) broadcast({ type: "message", message });
+    else {
+      deliver(sender.id, { type: "message", message });
+      deliver(recipientId, { type: "message", message });
+    }
+    return message;
+  }
+
+  function deliver(userId, data) {
+    const sockets = socketsByUser.get(userId);
+    if (!sockets) return;
+    const serialized = JSON.stringify(data);
+    for (const socket of sockets) {
+      if (socket.readyState === WebSocket.OPEN) socket.send(serialized);
+    }
+  }
+  function broadcast(data) {
+    const serialized = JSON.stringify(data);
+    for (const sockets of socketsByUser.values()) {
+      for (const socket of sockets) if (socket.readyState === WebSocket.OPEN) socket.send(serialized);
+    }
+  }
+  function publishPresence() {
+    const now = Date.now();
+    for (const [id, seen] of lastSeen) if (now - seen > ONLINE_TIMEOUT) lastSeen.delete(id);
+    broadcast({ type: "presence", onlineCount: lastSeen.size });
+  }
+
+  wsServer.on("connection", (socket, request, user) => {
+    if (!socketsByUser.has(user.id)) socketsByUser.set(user.id, new Set());
+    socketsByUser.get(user.id).add(socket);
+    lastSeen.set(user.id, Date.now());
+    publishPresence();
+    socket.send(JSON.stringify({ type: "ready", user: { id: user.id, username: user.username }, onlineCount: lastSeen.size }));
+    socket.on("message", async raw => {
+      try {
+        const data = JSON.parse(raw.toString());
+        if (data.type === "ping") {
+          lastSeen.set(user.id, Date.now());
+          socket.send(JSON.stringify({ type: "pong", onlineCount: lastSeen.size }));
+        } else if (data.type === "message") {
+          const message = await sendMessage(user, data);
+          socket.send(JSON.stringify({ type: "sent", message }));
+        }
+      } catch (error) {
+        socket.send(JSON.stringify({ type: "error", error: error.message || "message_failed" }));
+      }
+    });
+    socket.on("close", () => {
+      const set = socketsByUser.get(user.id);
+      set?.delete(socket);
+      if (!set?.size) {
+        socketsByUser.delete(user.id);
+        lastSeen.delete(user.id);
+      }
+      publishPresence();
+    });
+  });
+
+  server.on("upgrade", async (req, socket, head) => {
+    let url;
+    try { url = new URL(req.url || "/", "http://localhost"); }
+    catch { return; }
+    if (url.pathname !== "/chat/ws") return;
+    if (req.headers.origin !== frontendOrigin) {
+      socket.destroy();
+      return;
+    }
+    const ticket = url.searchParams.get("ticket");
+    const user = ticket ? socketTickets.get(ticket) : null;
+    if (ticket) socketTickets.delete(ticket);
+    if (!user || user.expiresAt < Date.now()) {
+      socket.destroy();
+      return;
+    }
+    wsServer.handleUpgrade(req, socket, head, ws => wsServer.emit("connection", ws, req, user));
+  });
+
+  async function handle(req, res, url) {
+    if (!url.pathname.startsWith("/chat/")) return false;
+    const origin = req.headers.origin;
+    if (origin !== frontendOrigin) {
+      json(res, 403, { error: "origin_not_allowed" }, frontendOrigin);
+      return true;
+    }
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, {
+        "Access-Control-Allow-Origin": frontendOrigin,
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Max-Age": "600",
+        "Vary": "Origin"
+      });
+      res.end();
+      return true;
+    }
+    try {
+      if (!databaseId() || !apiToken() || !accountId()) {
+        json(res, 503, { error: "chat_database_not_configured" }, frontendOrigin);
+        return true;
+      }
+      const path = url.pathname;
+      if (path === "/chat/register" && req.method === "POST") {
+        const body = await readBody(req);
+        const username = String(body.username || "").trim();
+        const password = String(body.password || "");
+        if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+          json(res, 400, { error: "username_format" }, frontendOrigin); return true;
+        }
+        if (password.length < 10 || password.length > 128) {
+          json(res, 400, { error: "password_length" }, frontendOrigin); return true;
+        }
+        const salt = randomBytes(16).toString("hex");
+        const derived = await scrypt(password, salt, 64);
+        try {
+          const result = await query(
+            "INSERT INTO users (username, password_hash, password_salt, created_at) VALUES (?,?,?,?)",
+            [username, Buffer.from(derived).toString("hex"), salt, Date.now()]
+          );
+          const userId = result?.meta?.last_row_id;
+          if (!userId) throw new Error("account_create_failed");
+          const token = await issueSession(userId);
+          json(res, 201, { token, user: { id: userId, username } }, frontendOrigin);
+        } catch (error) {
+          if (error.message === "chat_database_error") throw error;
+          json(res, 409, { error: "username_taken" }, frontendOrigin);
+        }
+        return true;
+      }
+      if (path === "/chat/login" && req.method === "POST") {
+        const body = await readBody(req);
+        const username = String(body.username || "").trim();
+        const password = String(body.password || "");
+        const rows = await query("SELECT id, username, password_hash, password_salt FROM users WHERE username=? COLLATE NOCASE", [username]);
+        const record = rows[0];
+        if (!record || password.length > 128) {
+          json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
+        }
+        const derived = Buffer.from(await scrypt(password, record.password_salt, 64));
+        const expected = Buffer.from(record.password_hash, "hex");
+        if (derived.length !== expected.length || !timingSafeEqual(derived, expected)) {
+          json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
+        }
+        const token = await issueSession(record.id);
+        json(res, 200, { token, user: { id: record.id, username: record.username } }, frontendOrigin);
+        return true;
+      }
+
+      const user = await auth(req);
+      if (!user) {
+        json(res, 401, { error: "not_authenticated" }, frontendOrigin);
+        return true;
+      }
+      if (path === "/chat/logout" && req.method === "POST") {
+        const token = (req.headers.authorization || "").slice(7);
+        await query("DELETE FROM sessions WHERE token_hash=?", [hash(token)]);
+        json(res, 200, { ok: true }, frontendOrigin); return true;
+      }
+      if (path === "/chat/me" && req.method === "GET") {
+        json(res, 200, { user }, frontendOrigin); return true;
+      }
+      if (path === "/chat/socket-ticket" && req.method === "POST") {
+        const ticket = randomBytes(24).toString("hex");
+        socketTickets.set(ticket, { ...user, expiresAt: Date.now() + 30000 });
+        json(res, 200, { ticket, expiresIn: 30 }, frontendOrigin); return true;
+      }
+      if (path === "/chat/presence" && req.method === "GET") {
+        json(res, 200, { onlineCount: lastSeen.size }, frontendOrigin); return true;
+      }
+      if (path === "/chat/friends" && req.method === "GET") {
+        const rows = await query(
+          "SELECT f.id AS requestId, f.status, f.requester_id AS requesterId, f.addressee_id AS addresseeId, u.username AS otherUsername, u.id AS otherId FROM friendships f JOIN users u ON u.id=CASE WHEN f.requester_id=? THEN f.addressee_id ELSE f.requester_id END WHERE f.requester_id=? OR f.addressee_id=? ORDER BY f.created_at DESC LIMIT 200",
+          [user.id, user.id, user.id]
+        );
+        json(res, 200, { friends: rows }, frontendOrigin); return true;
+      }
+      if (path === "/chat/friends/request" && req.method === "POST") {
+        const body = await readBody(req);
+        const targetName = String(body.username || "").trim();
+        const targets = await query("SELECT id FROM users WHERE username=? COLLATE NOCASE", [targetName]);
+        const target = targets[0];
+        if (!target || target.id === user.id) {
+          json(res, 404, { error: "user_not_found" }, frontendOrigin); return true;
+        }
+        const existing = await query(
+          "SELECT id,status FROM friendships WHERE (requester_id=? AND addressee_id=?) OR (requester_id=? AND addressee_id=?)",
+          [user.id, target.id, target.id, user.id]
+        );
+        if (existing.length) {
+          json(res, 409, { error: "friendship_exists" }, frontendOrigin); return true;
+        }
+        await query("INSERT INTO friendships (requester_id,addressee_id,status,created_at) VALUES (?,?,?,?)",
+          [user.id, target.id, "pending", Date.now()]);
+        json(res, 201, { ok: true }, frontendOrigin); return true;
+      }
+      if (path === "/chat/friends/respond" && req.method === "POST") {
+        const body = await readBody(req);
+        const requestId = Number(body.requestId);
+        const accept = body.accept === true;
+        const changed = await query(
+          "UPDATE friendships SET status=? WHERE id=? AND addressee_id=? AND status='pending'",
+          [accept ? "accepted" : "declined", requestId, user.id]
+        );
+        json(res, 200, { ok: true, changes: changed?.meta?.changes || 0 }, frontendOrigin); return true;
+      }
+      if (path === "/chat/messages" && req.method === "GET") {
+        const channel = url.searchParams.get("channel");
+        const friendId = Number(url.searchParams.get("friendId"));
+        let rows;
+        if (channel) {
+          if (!CHANNELS.has(channel)) { json(res, 400, { error: "invalid_channel" }, frontendOrigin); return true; }
+          rows = await query(
+            "SELECT m.id,m.channel,m.sender_id AS senderId,u.username AS sender,m.content,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.channel=? ORDER BY m.id DESC LIMIT 80",
+            [channel]
+          );
+        } else if (Number.isSafeInteger(friendId) && friendId > 0) {
+          const friendship = await query(
+            "SELECT id FROM friendships WHERE status='accepted' AND ((requester_id=? AND addressee_id=?) OR (requester_id=? AND addressee_id=?))",
+            [user.id, friendId, friendId, user.id]
+          );
+          if (!friendship.length) { json(res, 403, { error: "not_friends" }, frontendOrigin); return true; }
+          rows = await query(
+            "SELECT m.id,m.sender_id AS senderId,u.username AS sender,m.recipient_id AS recipientId,m.content,m.created_at AS createdAt FROM messages m JOIN users u ON u.id=m.sender_id WHERE (m.sender_id=? AND m.recipient_id=?) OR (m.sender_id=? AND m.recipient_id=?) ORDER BY m.id DESC LIMIT 80",
+            [user.id, friendId, friendId, user.id]
+          );
+        } else {
+          json(res, 400, { error: "missing_conversation" }, frontendOrigin); return true;
+        }
+        json(res, 200, { messages: rows.reverse() }, frontendOrigin); return true;
+      }
+      if (path === "/chat/messages" && req.method === "POST") {
+        const body = await readBody(req);
+        const message = await sendMessage(user, body);
+        json(res, 201, { message }, frontendOrigin); return true;
+      }
+      json(res, 404, { error: "not_found" }, frontendOrigin);
+      return true;
+    } catch (error) {
+      console.error("[AUTUMN CHAT] Request failed:", error.message || error);
+      const status = error.message === "invalid_message" ? 400 : 500;
+      json(res, status, { error: error.message || "chat_error" }, frontendOrigin);
+      return true;
+    }
+  }
+
+  return { handle };
+}
+
+async function readBody(req, maxBytes = 16_384) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error("request_too_large");
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+  catch { throw new Error("invalid_json"); }
+}
