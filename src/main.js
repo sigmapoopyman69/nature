@@ -1,6 +1,8 @@
 window.__autumnModuleLoaded = true;
 
 const BASE = "/nature/";
+// Change this URL to configure the destination shown in the Placeholder app.
+const PLACEHOLDER_URL = "https://example.com";
 // Render is the primary backend. Wispbyte remains available as a manual fallback.
 const BACKEND_BASE = "https://autumn-backend-5oi6.onrender.com";
 const WISP_URL = "wss://autumn-backend-5oi6.onrender.com/wisp/";
@@ -28,6 +30,7 @@ let activeBrowserTabId = null;
 let nextBrowserTabId = 1;
 let HistoryCompatibilityPluginClass = null;
 let UrlMetadataCodecPluginClass = null;
+let MediaActivityPluginClass = null;
 let ScramjetUtilsAPI = null;
 const browserViews = document.getElementById("browserViews");
 const browserTabBar = document.getElementById("browserTabBar");
@@ -271,6 +274,38 @@ async function initializeRuntime() {
     }
 
     UrlMetadataCodecPluginClass = UrlMetadataCodecPlugin;
+
+    // Report actual media playback from inside the proxied SoundCloud page.
+    // The parent validates the message source against the Music iframe.
+    class MediaActivityPlugin extends ControllerAPI.ManagedPlugin {
+      constructor() {
+        super("autumn-media-activity", []);
+      }
+
+      install(scramjetFrame) {
+        super.install(scramjetFrame);
+        this.tap(scramjetFrame.hooks.init.pre, context => {
+          if (!context.isTopLevel) return;
+          const pageWindow = context.window;
+          const pageDocument = pageWindow.document;
+          const report = () => {
+            const playing = [...pageDocument.querySelectorAll("audio, video")]
+              .some(media => !media.paused && !media.ended && media.readyState >= 2);
+            try {
+              pageWindow.parent.postMessage({
+                type: "autumn-music-playback",
+                playing
+              }, "*");
+            } catch {}
+          };
+          for (const eventName of ["playing", "pause", "ended", "emptied", "loadeddata"]) {
+            pageDocument.addEventListener(eventName, report, true);
+          }
+          report();
+        });
+      }
+    }
+    MediaActivityPluginClass = MediaActivityPlugin;
 
     browserStatus.textContent = "requesting a temporary secure ticket...";
     const ticket = await getTemporaryTicket();
@@ -520,7 +555,10 @@ const aiAttachments = document.getElementById("aiAttachments");
 let aiPendingImages = [];
 const navBrowser = document.getElementById("navBrowser");
 const navMusic = document.getElementById("navMusic");
+const navPlaceholder = document.getElementById("navPlaceholder");
 const musicWorkspace = document.getElementById("musicWorkspace");
+const placeholderWorkspace = document.getElementById("placeholderWorkspace");
+const placeholderFrameElement = document.getElementById("placeholderFrame");
 const musicFrameElement = document.getElementById("musicFrame");
 let musicFrame = null;
 let musicOpenPromise = null;
@@ -775,12 +813,14 @@ diagButton.addEventListener("click", runBackendDiagnostics);
 function switchApp(app) {
   const isAI = app === "ai";
   const isMusic = app === "music";
+  const isPlaceholder = app === "placeholder";
   aiWorkspace.hidden = !isAI;
   musicWorkspace.hidden = !isMusic;
-  browserShell.hidden = isAI || isMusic || browserShell.dataset.hasNavigated !== "true";
-  document.querySelector("main").hidden = isAI || isMusic || browserShell.dataset.hasNavigated === "true";
+  placeholderWorkspace.hidden = !isPlaceholder;
+  browserShell.hidden = isAI || isMusic || isPlaceholder || browserShell.dataset.hasNavigated !== "true";
+  document.querySelector("main").hidden = isAI || isMusic || isPlaceholder || browserShell.dataset.hasNavigated === "true";
 
-  for (const [button, active] of [[navAI,isAI],[navMusic,isMusic],[navBrowser,!isAI && !isMusic]]) {
+  for (const [button, active] of [[navAI,isAI],[navMusic,isMusic],[navPlaceholder,isPlaceholder],[navBrowser,!isAI && !isMusic && !isPlaceholder]]) {
     button.classList.toggle("active", active);
     button.removeAttribute("aria-current");
     if (active) button.setAttribute("aria-current", "page");
@@ -789,7 +829,33 @@ function switchApp(app) {
 
   if (isAI) aiInput.focus();
   if (isMusic) openMusicApp();
+  if (isPlaceholder) openPlaceholderApp();
 }
+
+async function openPlaceholderApp() {
+  if (placeholderFrame) return;
+  try {
+    await initializeRuntime();
+    placeholderFrame = controller.createFrame(placeholderFrameElement, {
+      plugins: [
+        new HistoryCompatibilityPluginClass(),
+        new UrlMetadataCodecPluginClass(),
+        new ScramjetUtilsAPI.UrlWatcherPlugin(() => {}),
+        new ScramjetUtilsAPI.HttpCachePlugin()
+      ]
+    });
+    placeholderFrame.go(PLACEHOLDER_URL);
+  } catch (error) {
+    console.error("[Autumn Placeholder]", error);
+    placeholderWorkspace.replaceChildren();
+    const message = document.createElement("div");
+    message.className = "music-error";
+    message.textContent = "Placeholder couldn't start its secure browser frame. Please try again.";
+    placeholderWorkspace.append(message);
+  }
+}
+
+let placeholderFrame = null;
 
 async function openMusicApp() {
   if (musicFrame) return;
@@ -802,6 +868,7 @@ async function openMusicApp() {
         plugins: [
           new HistoryCompatibilityPluginClass(),
           new UrlMetadataCodecPluginClass(),
+          new MediaActivityPluginClass(),
           new ScramjetUtilsAPI.UrlWatcherPlugin(() => {}),
           new ScramjetUtilsAPI.HttpCachePlugin()
         ]
@@ -820,8 +887,17 @@ async function openMusicApp() {
   return musicOpenPromise;
 }
 
+window.addEventListener("message", event => {
+  if (event.source !== musicFrameElement.contentWindow) return;
+  if (event.data?.type !== "autumn-music-playback") return;
+  const playing = Boolean(event.data.playing);
+  navMusic.classList.toggle("playing", playing);
+  navMusic.setAttribute("aria-label", playing ? "Music · playing" : "Music");
+});
+
 navBrowser.addEventListener("click", () => switchApp("browser"));
 navMusic.addEventListener("click", () => switchApp("music"));
+navPlaceholder.addEventListener("click", () => switchApp("placeholder"));
 navAI.addEventListener("click", () => switchApp("ai"));
 navSettings.addEventListener("click", () => {
   switchApp("browser");
