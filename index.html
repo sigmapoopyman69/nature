@@ -384,6 +384,60 @@
       .ai-message{max-width:97%}
     }
 
+  
+    /* Chrome-like browser tabs, integrated with Autumn's warm dark chrome. */
+    .browser-shell{display:flex;flex-direction:column;overflow:hidden}
+    .browser-shell[hidden]{display:none}
+    .browser-tab-strip{
+      flex:none;height:43px;display:flex;align-items:center;gap:7px;
+      padding:5px 10px 0;background:#171311;
+      border-bottom:1px solid rgba(231,196,164,.1);
+    }
+    .browser-tab-list{
+      flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;
+      gap:5px;overflow-x:auto;scrollbar-width:thin;
+    }
+    .browser-tab{
+      flex:none;width:clamp(125px,17vw,205px);height:34px;
+      display:flex;align-items:center;gap:9px;padding:0 9px 0 13px;
+      border:1px solid rgba(231,196,164,.08);border-bottom:0;
+      border-radius:9px 9px 0 0;background:#211b17;color:#bba99a;
+      font-size:11px;text-align:left;cursor:pointer;
+      transition:background .16s ease,color .16s ease,border-color .16s ease;
+    }
+    .browser-tab:hover{background:#2a211b;color:#f5e8da}
+    .browser-tab.active{
+      height:37px;background:#30231b;color:#f5d4b4;
+      border-color:rgba(231,153,91,.25);
+    }
+    .browser-tab-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .browser-tab-close{
+      flex:none;width:19px;height:19px;display:grid;place-items:center;
+      border-radius:5px;color:#a99483;font-size:16px;line-height:1;
+    }
+    .browser-tab-close:hover{background:rgba(255,235,213,.13);color:#fff}
+    .browser-tab-add{
+      flex:none;width:29px;height:29px;margin-bottom:4px;
+      border:0;border-radius:8px;background:transparent;color:#d6ad88;
+      font-size:21px;line-height:1;cursor:pointer;
+    }
+    .browser-tab-add:hover{background:rgba(190,111,62,.16);color:#fff0df}
+    .browser-toolbar{flex:none}
+    #browserStatus{flex:none}
+    .browser-views{position:relative;flex:1;min-height:0;background:#fff}
+    .browser-tab-frame{
+      display:block;width:100%;height:100%;min-height:0;border:0;background:#fff;
+    }
+    .browser-tab-frame[hidden]{display:none}
+    @media(max-width:600px){
+      .browser-tab-strip{height:39px;padding:4px 6px 0;gap:4px}
+      .browser-tab{width:clamp(105px,37vw,155px);height:31px;padding:0 7px 0 9px;font-size:10px}
+      .browser-tab.active{height:34px}
+      .browser-tab-add{width:26px;height:26px}
+      .browser-toolbar{gap:4px;padding:7px 6px!important}
+      .browser-toolbar button{padding:8px 9px}
+    }
+
   </style>
 </head>
 <body>
@@ -408,7 +462,7 @@
 
   <nav class="side-nav" aria-label="Autumn sections">
     <div class="side-brand" aria-label="Autumn">A</div>
-    <button class="side-tab active" id="navBrowser" type="button" aria-current="page"><span class="nav-icon">⌂</span><span>Home</span></button>
+    <button class="side-tab active" id="navBrowser" type="button" aria-current="page"><span class="nav-icon">⌂</span><span>Browser</span></button>
     <button class="side-tab" id="navAI" type="button"><span class="nav-icon">✳</span><span>AI</span></button>
     <div class="side-spacer"></div>
     <button class="side-tab" id="navSettings" type="button"><span class="nav-icon">⚙</span><span>Settings</span></button>
@@ -457,7 +511,11 @@
   </section>
 
 
-  <section class="browser-shell" id="browserShell" hidden aria-label="autumn browser">
+  <section class="browser-shell" id="browserShell" hidden aria-label="Autumn browser">
+    <div class="browser-tab-strip">
+      <div class="browser-tab-list" id="browserTabBar" role="tablist" aria-label="Open browser tabs"></div>
+      <button class="browser-tab-add" id="browserNewTab" type="button" aria-label="New tab" title="New tab">+</button>
+    </div>
     <div class="browser-toolbar">
       <button type="button" id="browserBack" aria-label="back">←</button>
       <button type="button" id="browserForward" aria-label="forward">→</button>
@@ -470,7 +528,9 @@
       <button type="button" id="browserClose" aria-label="close browser">×</button>
     </div>
     <p id="browserStatus" role="status">starting autumn browser...</p>
-    <iframe id="browserFrame" title="autumn web view"></iframe>
+    <div id="browserViews" class="browser-views">
+      <iframe id="browserFrame" class="browser-tab-frame" title="Autumn browser tab"></iframe>
+    </div>
   </section>
 
   <section class="ai-workspace" id="aiWorkspace" hidden aria-label="Autumn AI chat">
