@@ -372,14 +372,14 @@ export function createChatService(server, frontendOrigin) {
         const response=await fetch(endpoint,{signal:AbortSignal.timeout(12000)});
         if (!response.ok) throw new Error("gif_search_failed");
         const payload=await response.json();
-        const gifs=(payload.data||[]).map(item=>({id:String(item.id),title:String(item.title||"GIF").slice(0,80),url:item.images?.original?.url||"",preview:item.images?.fixed_width_small?.url||item.images?.preview_gif?.url||item.images?.original?.url||""})).filter(item=>item.url&&item.preview);
+        const gifs=(payload.data||[]).map(item=>({id:String(item.id),title:String(item.title||"GIF").slice(0,80),url:item.images?.downsized?.url||item.images?.original?.url||"",preview:item.images?.fixed_width_small?.url||item.images?.preview_gif?.url||item.images?.downsized?.url||""})).filter(item=>item.url&&item.preview);
         json(res,200,{gifs},frontendOrigin); return true;
       }
       if (path === "/chat/gifs/import" && req.method === "POST") {
         const body=await readBody(req,4096);
         let remote; try { remote=new URL(String(body.url||"")); } catch { remote=null; }
         if (!remote||remote.protocol!=="https:"||!(remote.hostname==="giphy.com"||remote.hostname.endsWith(".giphy.com"))) { json(res,400,{error:"invalid_gif_source"},frontendOrigin); return true; }
-        const response=await fetch(remote,{signal:AbortSignal.timeout(12000),headers:{Accept:"image/gif"}});
+        const response=await fetch(remote,{signal:AbortSignal.timeout(12000),headers:{Accept:"image/gif"},redirect:"error"});
         if (!response.ok) throw new Error("gif_download_failed");
         if (Number(response.headers.get("content-length")||0)>750*1024) { json(res,413,{error:"media_too_large"},frontendOrigin); return true; }
         const reader=response.body.getReader(), chunks=[]; let size=0;
