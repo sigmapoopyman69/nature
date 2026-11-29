@@ -54,10 +54,36 @@ export function createChatService(server, frontendOrigin) {
     );
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
-      console.error("[AUTUMN CHAT] D1 query failed:", response.status);
+      const detail = Array.isArray(data.errors) ? data.errors.map(item => item.message).join("; ") : "Unknown D1 error";
+      console.error("[AUTUMN CHAT] D1 query failed:", response.status, detail);
       throw new Error("chat_database_error");
     }
     return getRows(data);
+  }
+
+  let moderationSchemaReady = null;
+  async function ensureModerationSchema() {
+    if (!moderationSchemaReady) {
+      moderationSchemaReady = (async () => {
+        const columns = await query("PRAGMA table_info(users)");
+        if (!columns.some(column => column.name === "role")) {
+          await query("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','admin'))");
+        }
+        await query(`CREATE TABLE IF NOT EXISTS user_timeouts (
+          user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          expires_at INTEGER NOT NULL,
+          reason TEXT,
+          moderator_id INTEGER NOT NULL REFERENCES users(id),
+          created_at INTEGER NOT NULL
+        )`);
+        await query("CREATE INDEX IF NOT EXISTS user_timeouts_expiry_idx ON user_timeouts(expires_at)");
+        await query("UPDATE users SET role='admin' WHERE username='ebert_autumndev' COLLATE NOCASE");
+      })().catch(error => {
+        moderationSchemaReady = null;
+        throw error;
+      });
+    }
+    return moderationSchemaReady;
   }
 
   async function userForToken(token) {
@@ -216,6 +242,7 @@ export function createChatService(server, frontendOrigin) {
         json(res, 503, { error: "chat_database_not_configured" }, frontendOrigin);
         return true;
       }
+      await ensureModerationSchema();
       const path = url.pathname;
       if (path === "/chat/register" && req.method === "POST") {
         const body = await readBody(req);
