@@ -1012,7 +1012,7 @@ function chatErrorText(error) {
     user_timed_out: "Your chat account is currently timed out.",
     invalid_media: "Choose a supported image format.",
     media_too_large: "That file is too large. Images and GIFs must be under 750 KB after processing.",
-    gif_search_not_configured: "GIF search needs a Tenor API key.",
+    gif_search_not_configured: "GIF search needs a GIPHY API key.",
     media_not_found: "That upload could not be found.",
     admin_required: "You don't have permission to do that.",
     invalid_timeout: "Choose a timeout between 1 minute and 30 days.",
@@ -1398,7 +1398,7 @@ async function searchChatGifs(){
   const input=document.getElementById("chatGifSearch"),results=document.getElementById("chatGifResults"),status=document.getElementById("chatGifStatus");
   results.replaceChildren();status.textContent="Searching Tenor…";
   try{const data=await chatRequest("/gifs?q="+encodeURIComponent(input.value.trim()||"autumn"));for(const gif of data.gifs||[]){const button=document.createElement("button");button.type="button";button.className="chat-gif-result";const image=document.createElement("img");image.src=gif.preview;image.alt=gif.title;button.append(image);button.addEventListener("click",async()=>{button.disabled=true;status.textContent="Sending GIF through Autumn…";try{const imported=await chatRequest("/gifs/import",{method:"POST",body:JSON.stringify({url:gif.url})});await sendChatMedia(imported.mediaId);document.getElementById("chatGifPicker").hidden=true;}catch(error){status.textContent=chatErrorText(error);button.disabled=false;}});results.append(button);}status.textContent=(data.gifs||[]).length?"Choose a GIF to send.":"No GIFs found.";}
-  catch(error){status.textContent=error.message==="gif_search_not_configured"?"GIF search needs TENOR_API_KEY in Render environment variables.":chatErrorText(error);}
+  catch(error){status.textContent=error.message==="gif_search_not_configured"?"GIF search needs GIPHY_API_KEY in Render environment variables.":chatErrorText(error);}
 }
 document.getElementById("chatGifButton").addEventListener("click",()=>{const panel=document.getElementById("chatGifPicker");panel.hidden=!panel.hidden;if(!panel.hidden)document.getElementById("chatGifSearch").focus();});
 document.getElementById("chatGifSearchButton").addEventListener("click",searchChatGifs);
