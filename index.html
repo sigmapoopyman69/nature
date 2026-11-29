@@ -513,11 +513,34 @@
     .chat-message-meta{display:flex;align-items:baseline;gap:9px;margin:1px 0 4px}
     .chat-message-name{color:#f1d0ad;font-size:11px;font-weight:700}.chat-message-time{color:#857667;font-size:9px}
     .chat-message-text{color:#ded2c6;font-size:12px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
-    .chat-compose{display:flex;gap:9px;padding:12px 24px 8px}
+    .chat-members{width:205px;flex:none;overflow:auto;padding:18px 12px;background:#1b1714;border-left:1px solid rgba(231,196,164,.1)}
+    .chat-members-heading{margin:0 0 10px;color:#9d8977;font-size:9px;font-weight:800;letter-spacing:.12em}
+    .chat-member-list{display:flex;flex-direction:column;gap:5px;margin-bottom:20px}
+    .chat-member-row{display:flex;align-items:center;gap:8px;min-width:0;padding:5px;border-radius:7px}
+    .chat-member-avatar{width:25px;height:25px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:8px;background:#39291f;color:#e6b184;font-size:10px}
+    .chat-member-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#cbb9a8;font-size:10px;white-space:nowrap}
+    .chat-member-dot{width:7px;height:7px;flex:none;border-radius:50%;background:#74675d}
+    .chat-member-dot.is-online{background:#77bd86;box-shadow:0 0 8px #77bd8666}
+    .chat-avatar-image,.chat-member-avatar img,.chat-message-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+    .chat-avatar{cursor:pointer;overflow:hidden;flex:none}
+    .chat-message-media{display:block;max-width:min(420px,100%);max-height:360px;margin-top:8px;border-radius:10px;border:1px solid #ffffff18;object-fit:contain}
+    .chat-compose{display:flex;gap:9px;padding:12px 24px 8px;align-items:center}
+    .chat-compose .chat-tool-button{width:38px;height:42px;border:1px solid #59402f;border-radius:9px;background:#2b211a;color:#e6b184;font-size:12px}
+    .chat-gif-picker{margin:0 24px 8px;padding:12px;border:1px solid #59402f;border-radius:11px;background:#211a15}
+    .chat-gif-picker[hidden]{display:none}
+    .chat-gif-search-row{display:flex;gap:7px}
+    .chat-gif-search-row input{flex:1;min-width:0;padding:9px;border:1px solid #59402f;border-radius:7px;background:#171311;color:#f7eadc}
+    .chat-gif-search-row button{border:0;border-radius:7px;padding:0 12px;background:#9b603b;color:#fff0df}
+    .chat-gif-status{margin:8px 0;color:#ad9a89;font-size:10px}
+    .chat-gif-results{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-height:190px;overflow:auto}
+    .chat-gif-result{padding:0;border:1px solid #59402f;border-radius:6px;overflow:hidden;background:#171311;cursor:pointer}
+    .chat-gif-result img{display:block;width:100%;height:65px;object-fit:cover}
+
     .chat-compose input{padding:13px 15px;font-size:12px}
     .chat-compose button{width:43px;flex:none;border:0;border-radius:10px;background:linear-gradient(135deg,#e6a064,#c66c3c);color:#21140e;font-size:19px;font-weight:700;cursor:pointer}
     .chat-compose-hint{padding:0 25px 14px;color:#827366;font-size:9px}
-    @media(max-width:700px){.chat-workspace{inset:44px 0 0 56px}.chat-rail{width:170px;padding:14px 8px}.chat-topbar{padding:0 13px}.chat-conversation-head{padding:0 13px}.chat-messages{padding:16px 13px}.chat-compose{padding:10px 12px 7px}.chat-compose-hint{padding:0 13px 10px}.chat-auth-card{padding:24px}}
+    @media(max-width:900px){.chat-members{width:165px;padding:14px 8px}}
+    @media(max-width:700px){.chat-workspace{inset:44px 0 0 56px}.chat-rail{width:170px;padding:14px 8px}.chat-members{display:none}.chat-topbar{padding:0 13px}.chat-conversation-head{padding:0 13px}.chat-messages{padding:16px 13px}.chat-compose{padding:10px 12px 7px}.chat-compose-hint{padding:0 13px 10px}.chat-auth-card{padding:24px}.chat-gif-picker{margin:0 12px 8px}}
     @media(max-width:470px){.chat-rail{width:130px}.chat-section-label,.chat-friends-heading{font-size:8px}.chat-nav-item{font-size:10px;padding:9px 6px}.chat-add-friend{flex-direction:column}.chat-add-friend button{width:100%}.chat-room-desc{max-width:180px}.chat-account{gap:5px;font-size:9px}.chat-account button{padding:7px}}
   </style>
 </head>
@@ -658,14 +681,16 @@
           <div class="chat-friends-heading"><span>FRIENDS</span><button id="chatRefreshFriends" type="button" title="Refresh friends">↻</button></div>
           <form class="chat-add-friend" id="chatFriendForm"><input id="chatFriendUsername" maxlength="20" placeholder="Find username..." aria-label="Find a friend by username"><button type="submit" title="Send friend request">+</button></form>
           <div id="chatFriendList" class="chat-friend-list"></div>
-          <div class="chat-rail-footer"><span class="chat-avatar" id="chatAvatar">A</span><span id="chatRailUsername">user</span></div>
+          <div class="chat-rail-footer"><button class="chat-avatar" id="chatAvatar" type="button" title="Change profile picture">A</button><input id="chatAvatarInput" type="file" accept="image/png,image/jpeg,image/webp" hidden><span id="chatRailUsername">user</span></div>
         </aside>
         <section class="chat-conversation">
           <div class="chat-conversation-head"><div><div class="chat-room-name" id="chatRoomName"># general</div><div class="chat-room-desc" id="chatRoomDesc">A place for everyone to chat.</div></div><span class="chat-room-online" id="chatOnlineCount">0 online</span></div>
           <div class="chat-messages" id="chatMessages" aria-live="polite"><div class="chat-empty">Welcome to Autumn Chat. Say hello! 🍂</div></div>
-          <form class="chat-compose" id="chatMessageForm"><input id="chatMessageInput" maxlength="1200" autocomplete="off" placeholder="Message #general" aria-label="Write a message"><button type="submit" aria-label="Send message">↑</button></form>
+          <div class="chat-gif-picker" id="chatGifPicker" hidden><div class="chat-gif-search-row"><input id="chatGifSearch" placeholder="Search Tenor GIFs…" aria-label="Search GIFs"><button type="button" id="chatGifSearchButton">Search</button></div><div class="chat-gif-status" id="chatGifStatus">Search for a GIF to send through Autumn.</div><div class="chat-gif-results" id="chatGifResults"></div></div>
+          <form class="chat-compose" id="chatMessageForm"><input id="chatImageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><button class="chat-tool-button" type="button" id="chatImageButton" title="Send image" aria-label="Send image">＋</button><button class="chat-tool-button" type="button" id="chatGifButton" title="Choose GIF" aria-label="Choose GIF">GIF</button><input id="chatMessageInput" maxlength="1200" autocomplete="off" placeholder="Message #general" aria-label="Write a message"><button type="submit" aria-label="Send message">↑</button></form>
           <div class="chat-compose-hint">Be kind. Don't share personal information. Messages are visible to everyone in this channel.</div>
         </section>
+        <aside class="chat-members"><div class="chat-members-heading" id="chatOnlineHeading">ONLINE — 0</div><div class="chat-member-list" id="chatOnlineMembers"></div><div class="chat-members-heading" id="chatOfflineHeading">OFFLINE — 0</div><div class="chat-member-list" id="chatOfflineMembers"></div></aside>
       </div>
     </div>
   </section>
