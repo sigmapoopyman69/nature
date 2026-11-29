@@ -6,6 +6,8 @@ const PLACEHOLDER_URL = "https://movy.sx";
 // Render is the primary backend. Wispbyte remains available as a manual fallback.
 const BACKEND_BASE = "https://autumn-backend-5oi6.onrender.com";
 const WISP_URL = "wss://autumn-backend-5oi6.onrender.com/wisp/";
+// Public client-side GIPHY API key. This is visible in the deployed frontend.
+const GIPHY_API_KEY = "PASTE_YOUR_GIPHY_API_KEY_HERE";
 const TICKET_URL = BACKEND_BASE + "/ticket";
 const HEALTH_URL = BACKEND_BASE + "/health";
 
@@ -1265,6 +1267,7 @@ function appendChatMessage(message) {
   content.className = "chat-message-text";
   content.textContent = message.content || "";
   if(message.mediaId){const media=document.createElement("img");media.className="chat-message-media";media.alt="Shared image";media.loading="lazy";chatMediaData(message.mediaId).then(src=>{media.src=src;}).catch(()=>{media.alt="Image unavailable";});content.append(media);}
+  if(message.gifUrl && message.gifProvider==="giphy"){const gif=document.createElement("img");gif.className="chat-message-media chat-message-gif";gif.alt="GIF shared from GIPHY";gif.loading="lazy";gif.referrerPolicy="no-referrer";gif.src=message.gifUrl;content.append(gif);}
   meta.append(name,time);
   body.append(meta,content);
   row.append(avatar,body);
@@ -1396,9 +1399,33 @@ async function refreshChatMembers(){
 }
 async function searchChatGifs(){
   const input=document.getElementById("chatGifSearch"),results=document.getElementById("chatGifResults"),status=document.getElementById("chatGifStatus");
-  results.replaceChildren();status.textContent="Searching Tenor…";
-  try{const data=await chatRequest("/gifs?q="+encodeURIComponent(input.value.trim()||"autumn"));for(const gif of data.gifs||[]){const button=document.createElement("button");button.type="button";button.className="chat-gif-result";const image=document.createElement("img");image.src=gif.preview;image.alt=gif.title;button.append(image);button.addEventListener("click",async()=>{button.disabled=true;status.textContent="Sending GIF through Autumn…";try{const imported=await chatRequest("/gifs/import",{method:"POST",body:JSON.stringify({url:gif.url})});await sendChatMedia(imported.mediaId);document.getElementById("chatGifPicker").hidden=true;}catch(error){status.textContent=chatErrorText(error);button.disabled=false;}});results.append(button);}status.textContent=(data.gifs||[]).length?"Choose a GIF to send.":"No GIFs found.";}
-  catch(error){status.textContent=error.message==="gif_search_not_configured"?"GIF search needs GIPHY_API_KEY in Render environment variables.":chatErrorText(error);}
+  const query=input.value.trim();
+  if(!query){status.textContent="Enter a search term first.";return;}
+  if(!GIPHY_API_KEY || GIPHY_API_KEY==="PASTE_YOUR_GIPHY_API_KEY_HERE"){status.textContent="Add your GIPHY API key to src/main.js first.";return;}
+  results.replaceChildren();status.textContent="Searching GIPHY…";
+  try{
+    const endpoint=new URL("https://api.giphy.com/v1/gifs/search");
+    endpoint.search=new URLSearchParams({api_key:GIPHY_API_KEY,q:query,limit:"16",rating:"g",bundle:"messaging_non_clips"}).toString();
+    const response=await fetch(endpoint,{mode:"cors"});
+    if(!response.ok)throw new Error("GIPHY search failed ("+response.status+").");
+    const payload=await response.json();
+    const gifs=(payload.data||[]).map(item=>({id:String(item.id),title:String(item.title||"GIF").slice(0,80),url:item.images?.original?.url||item.images?.downsized?.url||"",preview:item.images?.fixed_width_small?.url||item.images?.preview_gif?.url||item.images?.downsized?.url||""})).filter(item=>item.url&&item.preview);
+    for(const gif of gifs){
+      const button=document.createElement("button");button.type="button";button.className="chat-gif-result";
+      const image=document.createElement("img");image.src=gif.preview;image.alt=gif.title;image.loading="lazy";button.append(image);
+      button.addEventListener("click",async()=>{
+        button.disabled=true;status.textContent="Sending GIF…";
+        try{
+          const payload=chatState.friend?{type:"message",recipientId:chatState.friend.id,content:"",gifUrl:gif.url}:{type:"message",channel:chatState.channel,content:"",gifUrl:gif.url};
+          if(chatState.socket?.readyState===WebSocket.OPEN)chatState.socket.send(JSON.stringify(payload));
+          else {const sent=await chatRequest("/messages",{method:"POST",body:JSON.stringify(payload)});appendChatMessage(sent.message);}
+          document.getElementById("chatGifPicker").hidden=true;
+        }catch(error){status.textContent=chatErrorText(error);button.disabled=false;}
+      });
+      results.append(button);
+    }
+    status.textContent=gifs.length?"Choose a GIF to send. · Powered by GIPHY":"No GIFs found.";
+  }catch(error){status.textContent=error.message||"GIPHY search failed.";}
 }
 document.getElementById("chatGifButton").addEventListener("click",()=>{const panel=document.getElementById("chatGifPicker");panel.hidden=!panel.hidden;if(!panel.hidden)document.getElementById("chatGifSearch").focus();});
 document.getElementById("chatGifSearchButton").addEventListener("click",searchChatGifs);
