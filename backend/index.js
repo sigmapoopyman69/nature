@@ -238,8 +238,8 @@ async function handleAIChat(req, res) {
       }));
 
 
-      // Autumn AP streams Gemini first, but switches to Gemma if Gemini fails
-      // or produces no user-visible text within the first 10 seconds.
+      // Autumn AP streams Gemini. After 15 seconds without text, the user
+      // is offered a backup; Gemini continues running unless it has failed.
       if (assistantId === "gemini-ap") {
         res.writeHead(200, {
           "Content-Type": "text/event-stream; charset=utf-8",
@@ -256,39 +256,51 @@ async function handleAIChat(req, res) {
             res.write("data: " + JSON.stringify(event) + "\n\n");
           }
         };
-        const finishWithBackup = async reason => {
-          if (res.destroyed || res.writableEnded) return;
-          console.log("[AUTUMN AI] Switching Autumn AP to Gemma backup:", reason);
-          sendStreamEvent({ type: "status", text: "Switching backend model…" });
-          try {
-            const backupText = await requestOpenRouterCompletion(
-              "google/gemma-4-31b-it:free",
-              gemini.system,
-              messages
-            );
-            sendStreamEvent({
-              type: "done",
-              text: backupText,
-              model: assistantId,
-              assistant: assistantId,
-              model_id: "google/gemma-4-31b-it:free",
-              model_label: "Autumn AP · Gemma 4 backup",
-              provider: "openrouter"
-            });
-          } catch (backupError) {
-            console.error("[AUTUMN AI] Gemma backup failed:", backupError?.message || backupError);
-            sendStreamEvent({
-              type: "error",
-              error: "Autumn AP and its backup model are currently unavailable.",
-              details: String(backupError?.message || backupError).slice(0, 240)
-            });
-          }
-          if (!res.destroyed && !res.writableEnded) res.end();
+        const requestStartedAt = Date.now();
+        let buffer = "";
+        let streamedText = "";
+        let completed = false;
+        let switchOffered = false;
+        let firstTextTimer;
+
+        const offerSwitch = (reason, retryable = true) => {
+          if (switchOffered) return;
+          switchOffered = true;
+          console.log("[AUTUMN AI] Offering Gemma backup:", reason);
+          sendStreamEvent({
+            type: "offer_switch",
+            reason: String(reason || "Gemini is taking longer than expected.").slice(0, 240),
+            retryable
+          });
         };
 
-        let upstream;
-        const requestStartedAt = Date.now();
+        const processSSEBlock = block => {
+          const data = block.split(/\r?\n/)
+            .filter(line => line.startsWith("data:"))
+            .map(line => line.slice(5).trim())
+            .join("\n");
+          if (!data || data === "[DONE]") return;
+          let event;
+          try { event = JSON.parse(data); } catch { return; }
+          if (event.event_type === "step.delta" &&
+              event.delta?.type === "text" &&
+              typeof event.delta.text === "string") {
+            if (!streamedText) clearTimeout(firstTextTimer);
+            streamedText += event.delta.text;
+            sendStreamEvent({ type: "delta", text: event.delta.text });
+          } else if (event.event_type === "interaction.completed") {
+            completed = event.interaction?.status === "completed";
+          }
+        };
+
         console.log("[AUTUMN AI] Request:", gemini.name, gemini.model);
+        firstTextTimer = setTimeout(() => {
+          if (!streamedText && !completed) {
+            offerSwitch("Gemini has not started responding after 15 seconds.");
+          }
+        }, 15000);
+
+        let upstream;
         try {
           upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
             method: "POST",
@@ -307,110 +319,73 @@ async function handleAIChat(req, res) {
                 thinking_level: "low"
               }
             }),
-            signal: AbortSignal.timeout(10000)
+            signal: AbortSignal.timeout(90000)
           });
         } catch (error) {
-          await finishWithBackup(error?.name === "TimeoutError" ? "Gemini took over 10 seconds to start." : (error?.message || "Gemini request failed."));
+          clearTimeout(firstTextTimer);
+          offerSwitch(error?.name === "TimeoutError"
+            ? "Gemini timed out before responding."
+            : (error?.message || "Gemini request failed."), false);
+          if (!res.destroyed && !res.writableEnded) res.end();
           return;
         }
 
         if (!upstream.ok) {
+          clearTimeout(firstTextTimer);
           const failure = await upstream.json().catch(() => ({}));
           const providerMessage = failure?.error?.message || failure?.message || "Gemini API request failed";
-          await finishWithBackup(`Gemini HTTP ${upstream.status}: ${String(providerMessage).slice(0, 200)}`);
+          offerSwitch(`Gemini HTTP ${upstream.status}: ${String(providerMessage).slice(0, 180)}`, false);
+          if (!res.destroyed && !res.writableEnded) res.end();
           return;
         }
         if (!upstream.body) {
-          await finishWithBackup("Gemini did not provide a response stream.");
+          clearTimeout(firstTextTimer);
+          offerSwitch("Gemini did not provide a response stream.", false);
+          if (!res.destroyed && !res.writableEnded) res.end();
           return;
         }
 
         const reader = upstream.body.getReader();
         const decoder = new TextDecoder();
-        const firstTextDeadline = requestStartedAt + 10000;
-        let buffer = "";
-        let streamedText = "";
-        let completed = false;
-        let timedOut = false;
-
-        const processSSEBlock = block => {
-          const data = block.split(/\r?\n/)
-            .filter(line => line.startsWith("data:"))
-            .map(line => line.slice(5).trim())
-            .join("\n");
-          if (!data || data === "[DONE]") return;
-          let event;
-          try { event = JSON.parse(data); } catch { return; }
-          if (event.event_type === "step.delta" &&
-              event.delta?.type === "text" &&
-              typeof event.delta.text === "string") {
-            streamedText += event.delta.text;
-            sendStreamEvent({ type: "delta", text: event.delta.text });
-          } else if (event.event_type === "interaction.completed") {
-            completed = event.interaction?.status === "completed";
-          }
-        };
-
         try {
           while (true) {
-            let next;
-            if (!streamedText) {
-              const remaining = firstTextDeadline - Date.now();
-              if (remaining <= 0) {
-                timedOut = true;
-                break;
-              }
-              let timer;
-              const timeoutPromise = new Promise(resolve => {
-                timer = setTimeout(() => resolve({ timedOut: true }), remaining);
-              });
-              next = await Promise.race([reader.read(), timeoutPromise]);
-              clearTimeout(timer);
-              if (next?.timedOut) {
-                timedOut = true;
-                await reader.cancel().catch(() => {});
-                break;
-              }
-            } else {
-              next = await reader.read();
-            }
-            if (next.done) break;
-            buffer += decoder.decode(next.value, { stream: true });
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
             const blocks = buffer.split(/\r?\n\r?\n/);
             buffer = blocks.pop() || "";
             for (const block of blocks) processSSEBlock(block);
             if (res.destroyed) {
+              clearTimeout(firstTextTimer);
               await reader.cancel().catch(() => {});
               return;
             }
           }
           buffer += decoder.decode();
-          if (buffer.trim() && !timedOut) processSSEBlock(buffer);
+          if (buffer.trim()) processSSEBlock(buffer);
         } catch (streamError) {
+          clearTimeout(firstTextTimer);
           console.error("[AUTUMN AI] Gemini stream failed:", streamError?.message || streamError);
-          await reader.cancel().catch(() => {});
-          await finishWithBackup(streamError?.message || "Gemini stream failed.");
+          offerSwitch(streamError?.message || "Gemini's response stream failed.", false);
+          if (!res.destroyed && !res.writableEnded) res.end();
           return;
         }
 
-        if (timedOut || !streamedText.trim() || !completed) {
-          await reader.cancel().catch(() => {});
-          await finishWithBackup(timedOut
-            ? "Gemini did not produce text within 10 seconds."
-            : "Gemini returned an empty or incomplete response.");
-          return;
+        clearTimeout(firstTextTimer);
+        if (!streamedText.trim() || !completed) {
+          offerSwitch("Gemini returned an empty or incomplete response.", false);
+        } else {
+          console.log("[AUTUMN AI] Gemini stream completed in", Date.now() - requestStartedAt, "ms");
+          sendStreamEvent({
+            type: "done",
+            text: streamedText,
+            model: assistantId,
+            model_id: gemini.model,
+            assistant: assistantId,
+            model_label: "Autumn AP",
+            provider: "google"
+          });
         }
-
-        console.log("[AUTUMN AI] Gemini stream completed in", Date.now() - requestStartedAt, "ms");
-        sendStreamEvent({
-          type: "done",
-          text: streamedText,
-          model: assistantId,
-          model_id: gemini.model,
-          assistant: assistantId,
-          model_label: "Autumn AP",
-          provider: "google"
-        });
         if (!res.destroyed && !res.writableEnded) res.end();
         return;
       }
@@ -566,6 +541,50 @@ async function handleAIChat(req, res) {
   }
 }
 
+
+async function handleAIBackup(req, res) {
+  if (req.headers.origin !== FRONTEND_ORIGIN) {
+    return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+  }
+  const ip = req.socket.remoteAddress || "unknown";
+  if (!allowRequest(ip)) {
+    return sendJSON(res, 429, { error: "rate_limit_exceeded" }, FRONTEND_ORIGIN);
+  }
+  try {
+    const payload = await readAIRequest(req, 2 * 1024 * 1024);
+    if (payload?.assistant !== "gemini-ap" || !Array.isArray(payload.messages) ||
+        payload.messages.length < 1 || payload.messages.length > 12 ||
+        payload.messages.some(message =>
+          !message || !["user", "assistant"].includes(message.role) ||
+          typeof message.content !== "string" || message.content.length > 12000)) {
+      return sendJSON(res, 400, { error: "invalid_backup_request" }, FRONTEND_ORIGIN);
+    }
+    if (!payload.messages.some(message => message.role === "user")) {
+      return sendJSON(res, 400, { error: "missing_user_message" }, FRONTEND_ORIGIN);
+    }
+    const system = GEMINI_MODELS["gemini-ap"].system;
+    const answer = await requestOpenRouterCompletion(
+      "google/gemma-4-31b-it:free",
+      system,
+      payload.messages
+    );
+    return sendJSON(res, 200, {
+      text: answer,
+      model: "gemini-ap",
+      assistant: "gemini-ap",
+      model_id: "google/gemma-4-31b-it:free",
+      model_label: "Autumn AP · Gemma 4 backup",
+      provider: "openrouter"
+    }, FRONTEND_ORIGIN);
+  } catch (error) {
+    console.error("[AUTUMN AI] User-selected Gemma backup failed:", error?.message || error);
+    return sendJSON(res, 502, {
+      error: "gemma_backup_failed",
+      details: String(error?.message || error).slice(0, 300)
+    }, FRONTEND_ORIGIN);
+  }
+}
+
 async function handleAIDiagnostic(req, res) {
   if (req.headers.origin !== FRONTEND_ORIGIN) {
     return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
@@ -707,6 +726,20 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
 
+  if (url.pathname === "/ai/backup" && req.method === "OPTIONS") {
+    if (origin !== FRONTEND_ORIGIN) {
+      return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+    }
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Max-Age": "600",
+      "Vary": "Origin"
+    });
+    return res.end();
+  }
+
   // Read-only AI Gateway diagnostic preflight
   if (url.pathname === "/ai/diagnostic" && req.method === "OPTIONS") {
     if (origin !== FRONTEND_ORIGIN) {
@@ -720,6 +753,11 @@ const server = http.createServer((req, res) => {
       "Vary": "Origin"
     });
     return res.end();
+  }
+
+  if (url.pathname === "/ai/backup" && req.method === "POST") {
+    void handleAIBackup(req, res);
+    return;
   }
 
   if (url.pathname === "/ai/diagnostic" && req.method === "POST") {
