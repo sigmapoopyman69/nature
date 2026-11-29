@@ -204,6 +204,8 @@ async function handleAIChat(req, res) {
         content: [{ type: "text", text: message.content }]
       }));
 
+      const requestStartedAt = Date.now();
+      let firstTextAt = null;
       console.log("[AUTUMN AI] Request:", gemini.name, gemini.model);
       const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
@@ -217,7 +219,11 @@ async function handleAIChat(req, res) {
           input,
           store: false,
           stream: assistantId === "gemini-ap",
-          generation_config: { max_output_tokens: 1200 }
+          generation_config: {
+            max_output_tokens: 1200,
+            // Flash defaults to medium thinking; low is faster for everyday chat.
+            thinking_level: "low"
+          }
         }),
         signal: AbortSignal.timeout(90000)
       });
@@ -275,9 +281,19 @@ async function handleAIChat(req, res) {
               event.delta?.type === "text" &&
               typeof event.delta.text === "string") {
             streamedText += event.delta.text;
+            if (firstTextAt === null) {
+              firstTextAt = Date.now();
+              console.log("[AUTUMN AI] First text chunk:", gemini.name,
+                "after", firstTextAt - requestStartedAt, "ms");
+            }
             sendStreamEvent({ type: "delta", text: event.delta.text });
           } else if (event.event_type === "interaction.completed") {
             completed = event.interaction?.status === "completed";
+            const usage = event.interaction?.usage;
+            console.log("[AUTUMN AI] Stream finished:", gemini.name,
+              "total", Date.now() - requestStartedAt, "ms",
+              "thought tokens", usage?.total_thought_tokens ?? "n/a",
+              "output tokens", usage?.total_output_tokens ?? "n/a");
             if (!completed) sendStreamEvent({
               type: "error",
               error: "gemini_interaction_" + (event.interaction?.status || "incomplete")
