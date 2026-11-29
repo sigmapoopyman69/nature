@@ -666,7 +666,8 @@ function addAIMessage(role, content, isError = false, model = null, images = [])
   if (role === "assistant" && model) {
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
-    attribution.textContent = model === "coder" ? "Autumn Coder" : "Autumn Scholar";
+    const option = [...aiModel.options].find(item => item.value === model);
+    attribution.textContent = option?.text || model;
     messageContent.append(attribution);
   }
 
@@ -1585,7 +1586,7 @@ aiInput.addEventListener("paste", event => {
   event.preventDefault();
   if (aiModel.value !== "scholar") {
     aiModel.value = "scholar";
-    aiStatus.textContent = "Pasted images use Autumn Scholar. Switched assistants.";
+    aiStatus.textContent = "Image uploads currently use Autumn Scholar. Switched assistants.";
   }
   queueAIImages(images);
 });
@@ -1603,7 +1604,7 @@ aiForm.addEventListener("submit", async event => {
   if ((!content && !aiPendingImages.length) || aiBusy) return;
   if (aiPendingImages.length && aiModel.value !== "scholar") {
     aiModel.value = "scholar";
-    aiStatus.textContent = "Images are supported by Autumn Scholar. Switched assistants.";
+    aiStatus.textContent = "Image uploads currently use Autumn Scholar. Switched assistants.";
   }
 
   const attachedImages = aiPendingImages.slice();
@@ -1660,7 +1661,7 @@ aiForm.addEventListener("submit", async event => {
     renderAIText(pending.querySelector(".ai-bubble"), data.text);
     const attribution = document.createElement("div");
     attribution.className = "ai-model-attribution";
-    attribution.textContent = actualModel === "coder" ? "Autumn Coder" : "Autumn Scholar";
+    attribution.textContent = modelOption?.text || actualModel;
     pending.querySelector(".ai-message-content").append(attribution);
     aiConversation.push({ role: "assistant", content: data.text, model: actualModel });
     saveAIConversation();
