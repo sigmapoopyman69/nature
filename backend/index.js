@@ -85,7 +85,7 @@ function allowRequest(ip) {
   return entry.count <= RATE_LIMIT;
 }
 
-async function readAIRequest(req, maxBytes = 160 * 1024) {
+async function readAIRequest(req, maxBytes = 8 * 1024 * 1024) {
   const chunks = [];
   let size = 0;
 
@@ -140,11 +140,41 @@ async function handleAIChat(req, res) {
     }
 
     const messages = payload.messages.map(message => {
-      if (!message || !["user", "assistant"].includes(message.role) ||
-          typeof message.content !== "string" || message.content.length > 12000) {
+      if (!message || !["user", "assistant"].includes(message.role)) {
         throw Object.assign(new Error("invalid_message"), { statusCode: 400 });
       }
-      return { role: message.role, content: message.content };
+
+      if (typeof message.content === "string") {
+        if (message.content.length > 12000) {
+          throw Object.assign(new Error("invalid_message"), { statusCode: 400 });
+        }
+        return { role: message.role, content: message.content };
+      }
+
+      // Vision messages use the OpenAI-compatible content-part format.
+      if (assistantId !== "scholar" || !Array.isArray(message.content) ||
+          message.content.length < 1 || message.content.length > 4) {
+        throw Object.assign(new Error("invalid_message"), { statusCode: 400 });
+      }
+
+      const parts = message.content.map(part => {
+        if (part?.type === "text" && typeof part.text === "string" && part.text.length <= 12000) {
+          return { type: "text", text: part.text };
+        }
+        const dataUrl = part?.image_url?.url;
+        if (part?.type === "image_url" && typeof dataUrl === "string" &&
+            dataUrl.length <= 2_500_000 &&
+            /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(dataUrl)) {
+          return { type: "image_url", image_url: { url: dataUrl } };
+        }
+        throw Object.assign(new Error("invalid_image_or_content_part"), { statusCode: 400 });
+      });
+
+      if (!parts.some(part => part.type === "text") ||
+          parts.filter(part => part.type === "image_url").length > 3) {
+        throw Object.assign(new Error("invalid_message"), { statusCode: 400 });
+      }
+      return { role: message.role, content: parts };
     });
 
     if (!messages.some(message => message.role === "user")) {
