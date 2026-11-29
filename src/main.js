@@ -26,6 +26,9 @@ let keepalive = null;
 let browserTabs = [];
 let activeBrowserTabId = null;
 let nextBrowserTabId = 1;
+let HistoryCompatibilityPluginClass = null;
+let UrlMetadataCodecPluginClass = null;
+let ScramjetUtilsAPI = null;
 const browserViews = document.getElementById("browserViews");
 const browserTabBar = document.getElementById("browserTabBar");
 
@@ -198,6 +201,7 @@ async function initializeRuntime() {
 
     const ControllerAPI = window.$scramjetController;
     const ScramjetUtils = window.$scramjetUtils;
+    ScramjetUtilsAPI = ScramjetUtils;
 
     // Scramjet 2.0.67-alpha.2 rewrites omitted History URLs as "undefined".
     // Preserve the current proxied URL when a site calls pushState/replaceState
@@ -226,6 +230,8 @@ async function initializeRuntime() {
     // Encode Scramjet's redirect initiator metadata in the visible proxy URL.
     // Restore it after request parsing so fetch metadata and redirects still
     // receive the original origin.
+    HistoryCompatibilityPluginClass = HistoryCompatibilityPlugin;
+
     class UrlMetadataCodecPlugin extends ControllerAPI.ManagedPlugin {
       constructor() {
         super("autumn-url-metadata-codec", []);
@@ -263,6 +269,8 @@ async function initializeRuntime() {
         });
       }
     }
+
+    UrlMetadataCodecPluginClass = UrlMetadataCodecPlugin;
 
     browserStatus.textContent = "requesting a temporary secure ticket...";
     const ticket = await getTemporaryTicket();
@@ -403,18 +411,17 @@ function closeBrowserTab(id) {
 }
 
 function createFrameForTab(tab) {
-  const ScramjetUtils = window.$scramjetUtils;
   tab.frame = controller.createFrame(tab.element, {
     plugins: [
-      new HistoryCompatibilityPlugin(),
-      new UrlMetadataCodecPlugin(),
-      new ScramjetUtils.UrlWatcherPlugin(url => {
+      new HistoryCompatibilityPluginClass(),
+      new UrlMetadataCodecPluginClass(),
+      new ScramjetUtilsAPI.UrlWatcherPlugin(url => {
         tab.url = url;
         try { tab.title = new URL(url).hostname; } catch {}
         if (tab.id === activeBrowserTabId) browserAddress.value = url;
         renderBrowserTabs();
       }),
-      new ScramjetUtils.HttpCachePlugin()
+      new ScramjetUtilsAPI.HttpCachePlugin()
     ]
   });
   if (tab.id === activeBrowserTabId) frame = tab.frame;
