@@ -986,6 +986,12 @@ function chatShowApp() {
   document.getElementById("chatMeLabel").textContent = chatState.user.username;
   document.getElementById("chatRailUsername").textContent = chatState.user.username;
   document.getElementById("chatAvatar").textContent = chatState.user.username.slice(0,1).toUpperCase();
+  renderChatAdminTools();
+  const timedOut = chatState.timeout && Number(chatState.timeout.expires_at) > Date.now();
+  chatMessageInput.disabled = !!timedOut;
+  chatMessageInput.placeholder = timedOut
+    ? "Timed out until " + new Date(chatState.timeout.expires_at).toLocaleString()
+    : "Message #" + chatState.channel;
 }
 function chatErrorText(error) {
   const labels = {
@@ -998,7 +1004,11 @@ function chatErrorText(error) {
     friendship_exists: "A friend request or friendship already exists.",
     not_friends: "You can only DM accepted friends.",
     message_rate_limited: "Please wait a moment before sending another message.",
-    invalid_message: "Messages must contain 1–1,200 characters."
+    invalid_message: "Messages must contain 1–1,200 characters.",
+    user_timed_out: "Your chat account is currently timed out.",
+    admin_required: "You don't have permission to do that.",
+    invalid_timeout: "Choose a timeout between 1 minute and 30 days.",
+    cannot_timeout_admin: "Admins cannot time out themselves or another admin."
   };
   return labels[error.message] || error.message || "Something went wrong.";
 }
@@ -1025,6 +1035,7 @@ chatAuthForm.addEventListener("submit", async event => {
     });
     chatState.token = data.token;
     chatState.user = data.user;
+    chatState.timeout = null;
     localStorage.setItem("autumn-chat-token", data.token);
     chatPassword.value = "";
     chatShowApp();
@@ -1048,6 +1059,7 @@ async function openChatApp() {
     }
     const data = await chatRequest("/me");
     chatState.user = data.user;
+    chatState.timeout = data.timeout || null;
     chatShowApp();
     await loadChatFriends();
     await connectChatSocket();
@@ -1100,6 +1112,12 @@ async function connectChatSocket() {
       if (sameChannel || sameDM) appendChatMessage(m);
     }
     if (data.type === "error") chatAuthStatus.textContent = chatErrorText(new Error(data.error));
+    if (data.type === "timeout") {
+      chatState.timeout = { expires_at: data.expiresAt, reason: data.reason };
+      chatMessageInput.disabled = true;
+      chatMessageInput.placeholder = "Timed out until " + new Date(data.expiresAt).toLocaleString();
+      chatAuthStatus.textContent = "Your account has been timed out.";
+    }
   });
   socket.addEventListener("close", () => {
     if (chatState.pingTimer) clearInterval(chatState.pingTimer);
@@ -1115,6 +1133,62 @@ function chatDate(timestamp) {
   try { return new Date(timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
   catch { return ""; }
 }
+function renderChatAdminTools() {
+  const conversation = document.querySelector(".chat-conversation");
+  if (!conversation) return;
+  const existing = document.getElementById("chatAdminTools");
+  if (existing) existing.remove();
+  if (chatState.user?.role !== "admin") return;
+  const panel = document.createElement("form");
+  panel.id = "chatAdminTools";
+  panel.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 18px;background:rgba(120,75,43,.14);border-bottom:1px solid rgba(231,196,164,.12)";
+  const label = document.createElement("strong");
+  label.textContent = "ADMIN · Timeout user";
+  label.style.cssText = "color:#e6b184;font-size:11px";
+  const username = document.createElement("input");
+  username.placeholder = "Username";
+  username.maxLength = 20;
+  username.required = true;
+  username.setAttribute("aria-label","Username to time out");
+  username.style.cssText = "min-width:110px;flex:1;padding:8px;border-radius:7px;border:1px solid #59402f;background:#211a15;color:#f4dfca";
+  const minutes = document.createElement("input");
+  minutes.type = "number";
+  minutes.min = "1";
+  minutes.max = "43200";
+  minutes.step = "1";
+  minutes.value = "10";
+  minutes.required = true;
+  minutes.title = "Duration in minutes (maximum 30 days)";
+  minutes.setAttribute("aria-label","Timeout duration in minutes");
+  minutes.style.cssText = "width:90px;padding:8px;border-radius:7px;border:1px solid #59402f;background:#211a15;color:#f4dfca";
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.textContent = "Apply timeout";
+  submit.style.cssText = "padding:8px 12px;border:0;border-radius:7px;background:#a9683e;color:#fff0df;cursor:pointer";
+  const status = document.createElement("span");
+  status.style.cssText = "width:100%;font-size:10px;color:#c6a88f";
+  status.setAttribute("role","status");
+  panel.append(label,username,minutes,submit,status);
+  conversation.insertBefore(panel, conversation.firstChild);
+  panel.addEventListener("submit", async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    status.textContent = "Applying timeout...";
+    try {
+      const result = await chatRequest("/admin/timeout", {
+        method:"POST",
+        body:JSON.stringify({ username:username.value.trim(), durationMinutes:Number(minutes.value) })
+      });
+      status.textContent = result.username + " timed out until " + new Date(result.expiresAt).toLocaleString() + ".";
+      username.value = "";
+    } catch (error) {
+      status.textContent = chatErrorText(error);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
 function appendChatMessage(message) {
   const empty = chatMessages.querySelector(".chat-empty");
   if (empty) empty.remove();
