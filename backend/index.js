@@ -1,5 +1,9 @@
 
-import "dotenv/config";
+import dotenv from "dotenv";
+
+// Wispbyte stores this service's environment file at the filesystem root.
+// Load it explicitly instead of relying on Node's working directory.
+dotenv.config({ path: "/.env" });
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
