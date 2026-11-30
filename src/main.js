@@ -119,13 +119,9 @@ setTabBarHidden(savedTabsHidden);
 themeSelect.addEventListener("change", () => setTheme(themeSelect.value));
 hideSidebarToggle.addEventListener("change", () => setSidebarHidden(hideSidebarToggle.checked));
 hideTabBarToggle.addEventListener("change", () => setTabBarHidden(hideTabBarToggle.checked));
-navSettings.addEventListener("click", () => {
-  const isOpen = panel.classList.toggle("open");
-  navSettings.setAttribute("aria-expanded", String(isOpen));
-});
 document.getElementById("closeSettings").addEventListener("click", () => {
   panel.classList.remove("open");
-  navSettings.setAttribute("aria-expanded", "false");
+  document.getElementById("navSettings").setAttribute("aria-expanded", "false");
 });
 
 function searchUrl(query) {
@@ -674,6 +670,10 @@ let musicFrame = null;
 let musicOpenPromise = null;
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
+navSettings.addEventListener("click", () => {
+  const isOpen = panel.classList.toggle("open");
+  navSettings.setAttribute("aria-expanded", String(isOpen));
+});
 
 let aiConversation = [];
 let aiBusy = false;
