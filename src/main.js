@@ -156,6 +156,11 @@ function waitForServiceWorkerControl(registration) {
       worker.addEventListener("statechange", check);
     };
 
+    const watchWorkers = () => {
+      watch(registration.installing);
+      check();
+    };
+
     function check() {
       const currentController = navigator.serviceWorker.controller;
       if (currentController && currentController.scriptURL === expectedScript) {
