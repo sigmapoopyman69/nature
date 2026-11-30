@@ -635,6 +635,141 @@
     .leaf{filter:none!important}
     .tree-line svg g[filter="url(#softTree)"]{filter:none}
 
+  
+    /* Full-workspace seasonal palettes. These theme Autumn's app chrome,
+       not the websites rendered inside browser frames. */
+    body[data-theme="spring"]{
+      --ui-bg:#101c17;--ui-panel:#1d3028;--ui-panel-2:#263d31;--ui-raised:#304b3a;
+      --ui-input:#14231c;--ui-text:#e9f5e8;--ui-muted:#a9c4ad;--ui-accent:#a8d58f;
+      --ui-accent-strong:#79b96e;--ui-border:rgba(174,220,174,.22);
+      --ui-user:rgba(91,151,91,.25);--ui-soft:rgba(140,190,135,.12);
+    }
+    body[data-theme="summer"]{
+      --ui-bg:#211b12;--ui-panel:#30271b;--ui-panel-2:#40321e;--ui-raised:#554226;
+      --ui-input:#211a11;--ui-text:#fff2d2;--ui-muted:#d1b98b;--ui-accent:#ffdc83;
+      --ui-accent-strong:#eab84f;--ui-border:rgba(255,218,139,.24);
+      --ui-user:rgba(191,137,54,.25);--ui-soft:rgba(231,184,79,.13);
+    }
+    body[data-theme="winter"]{
+      --ui-bg:#101b28;--ui-panel:#182737;--ui-panel-2:#21364a;--ui-raised:#2c455b;
+      --ui-input:#111e2b;--ui-text:#eaf4ff;--ui-muted:#afc4d8;--ui-accent:#c4e2fa;
+      --ui-accent-strong:#8ebfe5;--ui-border:rgba(184,216,241,.24);
+      --ui-user:rgba(99,151,190,.24);--ui-soft:rgba(151,194,224,.12);
+    }
+    body[data-theme="rainy"]{
+      --ui-bg:#111c21;--ui-panel:#1d2a30;--ui-panel-2:#27383e;--ui-raised:#354b51;
+      --ui-input:#142126;--ui-text:#e5eff0;--ui-muted:#a9bdc0;--ui-accent:#b8d5d9;
+      --ui-accent-strong:#87b5bd;--ui-border:rgba(180,211,216,.23);
+      --ui-user:rgba(102,145,153,.24);--ui-soft:rgba(155,194,201,.12);
+    }
+    body[data-theme="autumn"]{
+      --ui-bg:#100e0d;--ui-panel:#191512;--ui-panel-2:#241c17;--ui-raised:#34251c;
+      --ui-input:#171311;--ui-text:#f6eee4;--ui-muted:#c1afa0;--ui-accent:#e6a064;
+      --ui-accent-strong:#c66c3c;--ui-border:rgba(255,235,213,.15);
+      --ui-user:rgba(134,76,42,.24);--ui-soft:rgba(190,111,62,.14);
+    }
+
+    /* Browser chrome */
+    body[data-theme] .workspace-tabs,
+    body[data-theme] .browser-tab-strip{background:var(--ui-panel)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .workspace-tab,
+    body[data-theme] .browser-tab{color:var(--ui-muted)!important}
+    body[data-theme] .workspace-tab.active,
+    body[data-theme] .browser-tab.active{background:var(--ui-panel-2)!important;border-color:var(--ui-border)!important;color:var(--ui-text)!important}
+    body[data-theme] .workspace-tab:hover,
+    body[data-theme] .browser-tab:hover{background:var(--ui-soft)!important;color:var(--ui-text)!important}
+    body[data-theme] .tab-add,
+    body[data-theme] .browser-tab-add{color:var(--ui-accent)!important}
+    body[data-theme] .browser-toolbar{background:var(--ui-panel)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .browser-toolbar button,
+    body[data-theme] #browserAddress,
+    body[data-theme] #browserStatus{background:var(--ui-input)!important;color:var(--ui-text)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .browser-toolbar button:hover{background:var(--ui-raised)!important;border-color:var(--ui-accent)!important}
+    body[data-theme] #browserStatus{color:var(--ui-muted)!important}
+
+    /* AI workspace, including messages, code panels and composer */
+    body[data-theme] .ai-workspace{background:radial-gradient(ellipse at 80% 0%,var(--ui-soft),transparent 42%),var(--ui-bg)!important;color:var(--ui-text)!important}
+    body[data-theme] .ai-top{background:var(--ui-panel)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .ai-mark,
+    body[data-theme] .ai-welcome-mark,
+    body[data-theme] .ai-avatar{background:var(--ui-soft)!important;border-color:var(--ui-border)!important;color:var(--ui-accent)!important}
+    body[data-theme] .ai-title,
+    body[data-theme] .ai-welcome h2,
+    body[data-theme] .ai-bubble strong{color:var(--ui-text)!important}
+    body[data-theme] .ai-subtitle,
+    body[data-theme] .ai-welcome p,
+    body[data-theme] .ai-model-attribution,
+    body[data-theme] .ai-footnote{color:var(--ui-muted)!important}
+    body[data-theme] .ai-model,
+    body[data-theme] #aiInput,
+    body[data-theme] .ai-compose,
+    body[data-theme] .ai-code-panel,
+    body[data-theme] .ai-attachment{background:var(--ui-input)!important;color:var(--ui-text)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .ai-bubble{background:var(--ui-panel-2)!important;color:var(--ui-text)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .ai-message.user .ai-bubble{background:var(--ui-user)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .ai-code-header{background:var(--ui-panel-2)!important;color:var(--ui-muted)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .ai-code-actions button,
+    body[data-theme] #aiAttach{background:var(--ui-raised)!important;color:var(--ui-accent)!important;border-color:var(--ui-border)!important}
+    body[data-theme] #aiSend{background:var(--ui-accent-strong)!important;color:var(--ui-bg)!important}
+    body[data-theme] .ai-compose:focus-within,
+    body[data-theme] .ai-model:focus{border-color:var(--ui-accent)!important}
+
+    /* Autumn Chat: authentication, channel rail, conversations and composer */
+    body[data-theme] .chat-workspace{background:var(--ui-bg)!important;color:var(--ui-text)!important}
+    body[data-theme] .chat-auth{background:radial-gradient(ellipse at 70% 15%,var(--ui-soft),transparent 40%),var(--ui-bg)!important}
+    body[data-theme] .chat-auth-card,
+    body[data-theme] .chat-topbar,
+    body[data-theme] .chat-rail,
+    body[data-theme] .chat-members{background:var(--ui-panel)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .chat-conversation{background:radial-gradient(ellipse at 75% 0%,var(--ui-soft),transparent 42%),var(--ui-bg)!important}
+    body[data-theme] .chat-conversation-head,
+    body[data-theme] .chat-compose-hint,
+    body[data-theme] .chat-rail-footer{border-color:var(--ui-border)!important}
+    body[data-theme] .chat-auth-card h2,
+    body[data-theme] .chat-top-title,
+    body[data-theme] .chat-room-name,
+    body[data-theme] .chat-message-name{color:var(--ui-text)!important}
+    body[data-theme] .chat-auth-card>p,
+    body[data-theme] .chat-top-subtitle,
+    body[data-theme] .chat-room-desc,
+    body[data-theme] .chat-message-time,
+    body[data-theme] .chat-compose-hint,
+    body[data-theme] .chat-section-label,
+    body[data-theme] .chat-friends-heading,
+    body[data-theme] .chat-members-heading{color:var(--ui-muted)!important}
+    body[data-theme] .chat-auth-card input,
+    body[data-theme] .chat-add-friend input,
+    body[data-theme] .chat-compose input,
+    body[data-theme] .chat-gif-search-row input{background:var(--ui-input)!important;color:var(--ui-text)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .chat-primary,
+    body[data-theme] .chat-compose button:not(.chat-tool-button),
+    body[data-theme] .chat-add-friend button{background:var(--ui-accent-strong)!important;color:var(--ui-bg)!important}
+    body[data-theme] .chat-auth-switch,
+    body[data-theme] .chat-nav-item span,
+    body[data-theme] .chat-friends-heading button{color:var(--ui-accent)!important}
+    body[data-theme] .chat-nav-item,
+    body[data-theme] .chat-friend-open,
+    body[data-theme] .chat-account,
+    body[data-theme] .chat-member-name,
+    body[data-theme] .chat-message-text{color:var(--ui-text)!important}
+    body[data-theme] .chat-nav-item:hover,
+    body[data-theme] .chat-friend-row:hover{background:var(--ui-soft)!important}
+    body[data-theme] .chat-nav-item.selected{background:var(--ui-soft)!important;color:var(--ui-accent)!important}
+    body[data-theme] .chat-avatar,
+    body[data-theme] .chat-brand-mark,
+    body[data-theme] .chat-message-avatar,
+    body[data-theme] .chat-member-avatar{background:var(--ui-raised)!important;color:var(--ui-accent)!important}
+    body[data-theme] .chat-compose .chat-tool-button,
+    body[data-theme] .chat-account button,
+    body[data-theme] .chat-friend-action,
+    body[data-theme] .chat-gif-picker,
+    body[data-theme] .chat-gif-search-row button,
+    body[data-theme] .chat-gif-result{background:var(--ui-panel-2)!important;color:var(--ui-accent)!important;border-color:var(--ui-border)!important}
+    body[data-theme] .chat-message-media{border-color:var(--ui-border)!important}
+    body[data-theme] .chat-auth-card input:focus,
+    body[data-theme] .chat-add-friend input:focus,
+    body[data-theme] .chat-compose input:focus{border-color:var(--ui-accent)!important}
+
   </style>
 </head>
 <body>
