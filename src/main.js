@@ -586,7 +586,6 @@ const placeholderFrameElement = document.getElementById("placeholderFrame");
 const musicFrameElement = document.getElementById("musicFrame");
 let musicFrame = null;
 let musicOpenPromise = null;
-let musicPlaybackDetected = false;
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
 
@@ -994,19 +993,12 @@ async function openMusicApp() {
   return musicOpenPromise;
 }
 
-function setMusicPlayback(playing) {
-  musicPlaybackDetected = Boolean(playing);
-  navMusic.classList.toggle("playing", musicPlaybackDetected);
-  navMusic.setAttribute("aria-label", musicPlaybackDetected ? "Music · listening" : "Music");
-  if (chatState.socket?.readyState === WebSocket.OPEN) {
-    chatState.socket.send(JSON.stringify({ type: "activity", activity: musicPlaybackDetected ? "listening" : "" }));
-  }
-}
-
 window.addEventListener("message", event => {
   if (event.source !== musicFrameElement.contentWindow) return;
   if (event.data?.type !== "autumn-music-playback") return;
-  setMusicPlayback(event.data.playing);
+  const playing = Boolean(event.data.playing);
+  navMusic.classList.toggle("playing", playing);
+  navMusic.setAttribute("aria-label", playing ? "Music · playing" : "Music");
 });
 
 navBrowser.addEventListener("click", () => switchApp("browser"));
@@ -1194,7 +1186,6 @@ async function connectChatSocket() {
   const socket = new WebSocket(socketUrl.href);
   chatState.socket = socket;
   socket.addEventListener("open", () => {
-    socket.send(JSON.stringify({ type: "activity", activity: musicPlaybackDetected ? "listening" : "" }));
     chatState.pingTimer = setInterval(() => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" }));
     }, 25000);
@@ -1202,7 +1193,7 @@ async function connectChatSocket() {
   socket.addEventListener("message", event => {
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
-    if (data.type === "ready" || data.type === "presence" || data.type === "pong" || data.type === "activity") {
+    if (data.type === "ready" || data.type === "presence" || data.type === "pong") {
       refreshChatMembers().catch(() => {});
       const count = Number(data.onlineCount) || 0;
       document.getElementById("chatOnlineCount").textContent = count + " online";
@@ -1480,7 +1471,7 @@ async function refreshChatMembers(){
   if(!chatState.user)return;
   const data=await chatRequest("/members"),online=document.getElementById("chatOnlineMembers"),offline=document.getElementById("chatOfflineMembers");
   if(!online||!offline)return;online.replaceChildren();offline.replaceChildren();
-  const makeRow=member=>{const row=document.createElement("div");row.className="chat-member-row";const avatar=document.createElement("span");avatar.className="chat-member-avatar";avatar.textContent=member.username.slice(0,1).toUpperCase();avatar.dataset.username=member.username;setChatAvatar(avatar,member.avatarMediaId);const meta=document.createElement("span");meta.className="chat-member-meta";const name=document.createElement("span");name.className="chat-member-name";name.textContent=member.username;meta.append(name);if(member.online&&member.activity){const activity=document.createElement("span");activity.className="chat-member-activity";activity.textContent=member.activity;meta.append(activity);}const dot=document.createElement("i");dot.className="chat-member-dot "+(member.online?"is-online":"");row.append(avatar,meta,dot);return row;};
+  const makeRow=member=>{const row=document.createElement("div");row.className="chat-member-row";const avatar=document.createElement("span");avatar.className="chat-member-avatar";avatar.textContent=member.username.slice(0,1).toUpperCase();avatar.dataset.username=member.username;setChatAvatar(avatar,member.avatarMediaId);const name=document.createElement("span");name.className="chat-member-name";name.textContent=member.username;const dot=document.createElement("i");dot.className="chat-member-dot "+(member.online?"is-online":"");row.append(avatar,name,dot);return row;};
   const on=data.members.filter(x=>x.online),off=data.members.filter(x=>!x.online);
   document.getElementById("chatOnlineHeading").textContent="ONLINE — "+on.length;document.getElementById("chatOfflineHeading").textContent="OFFLINE — "+off.length;
   on.forEach(x=>online.append(makeRow(x)));off.forEach(x=>offline.append(makeRow(x)));
