@@ -691,12 +691,23 @@ async function handleAIDiagnostic(req, res) {
   if (req.headers.origin !== FRONTEND_ORIGIN) {
     return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
   }
-  const configured = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+
+  // Autumn can use several independent AI providers. Do not report the whole
+  // AI gateway offline just because Cloudflare Workers AI is not configured.
+  const providers = {
+    cloudflare: Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN),
+    cohere: Boolean(process.env.COHERE_API_KEY),
+    gemini: Boolean(process.env.GEMINI_API_KEY),
+    openrouter: Boolean(process.env.OPENROUTER_API_KEY)
+  };
+  const configured = Object.values(providers).some(Boolean);
+
   return sendJSON(res, 200, {
     ok: configured,
     gateway_status: configured ? 200 : null,
-    diagnostic_error: configured ? null : "missing_cloudflare_credentials",
-    provider: "cloudflare-workers-ai"
+    diagnostic_error: configured ? null : "no_ai_provider_credentials_configured",
+    provider: "autumn-ai-gateway",
+    providers
   }, FRONTEND_ORIGIN);
 }
 
@@ -743,9 +754,10 @@ const server = http.createServer((req, res) => {
       status: "online",
       service: "autumn-wisp",
       port: PORT,
-      ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY || process.env.COHERE_API_KEY),
+      ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY || process.env.COHERE_API_KEY || process.env.OPENROUTER_API_KEY),
       cohere_configured: Boolean(process.env.COHERE_API_KEY),
-      gemini_configured: Boolean(process.env.GEMINI_API_KEY)
+      gemini_configured: Boolean(process.env.GEMINI_API_KEY),
+      openrouter_configured: Boolean(process.env.OPENROUTER_API_KEY)
     });
 
     res.writeHead(200, {
@@ -946,5 +958,6 @@ server.listen(PORT, "0.0.0.0", () => {
   );
   console.log("Cohere API:", process.env.COHERE_API_KEY ? "CONFIGURED" : "MISSING");
   console.log("Google Gemini API:", process.env.GEMINI_API_KEY ? "CONFIGURED" : "MISSING");
+  console.log("OpenRouter API:", process.env.OPENROUTER_API_KEY ? "CONFIGURED" : "MISSING");
   console.log("--------------------------------");
 });
