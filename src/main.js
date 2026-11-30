@@ -131,38 +131,75 @@ function loadScript(src) {
 function waitForServiceWorkerControl(registration) {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let claimRequested = false;
+    const watchedWorkers = new Set();
+    const expectedScript = new URL(BASE + "sw.js", location.href).href;
+
+    const cleanup = () => {
+      clearTimeout(timeout);
+      navigator.serviceWorker.removeEventListener("controllerchange", check);
+      registration.removeEventListener("updatefound", watchWorkers);
+      for (const worker of watchedWorkers) worker.removeEventListener("statechange", check);
+    };
+
     const finish = (worker, error = null) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timeout);
-      navigator.serviceWorker.removeEventListener("controllerchange", changed);
-      registration.removeEventListener("updatefound", check);
-      registration.installing?.removeEventListener("statechange", check);
-      registration.waiting?.removeEventListener("statechange", check);
-      registration.active?.removeEventListener("statechange", check);
+      cleanup();
       if (error) reject(error);
       else resolve(worker);
     };
-    const check = () => {
-      // The listener is installed before this check, closing the first-load
-      // race where controllerchange could fire between a check and subscription.
-      if (navigator.serviceWorker.controller) {
-        finish(navigator.serviceWorker.controller);
-      } else if (registration.active?.state === "activated" &&
-                 navigator.serviceWorker.controller) {
-        finish(navigator.serviceWorker.controller);
-      }
-    };
-    const changed = () => check();
-    const timeout = setTimeout(() => {
-      finish(null, new Error("Scramjet service worker did not take control within 20 seconds. Check that /nature/sw.js loads successfully, then retry."));
-    }, 20000);
 
-    navigator.serviceWorker.addEventListener("controllerchange", changed);
-    registration.addEventListener("updatefound", check);
-    registration.installing?.addEventListener("statechange", check);
-    registration.waiting?.addEventListener("statechange", check);
-    registration.active?.addEventListener("statechange", check);
+    const watch = worker => {
+      if (!worker || watchedWorkers.has(worker)) return;
+      watchedWorkers.add(worker);
+      worker.addEventListener("statechange", check);
+    };
+
+    function check() {
+      const currentController = navigator.serviceWorker.controller;
+      if (currentController && currentController.scriptURL === expectedScript) {
+        finish(currentController);
+        return;
+      }
+
+      watch(registration.installing);
+      watch(registration.waiting);
+      watch(registration.active);
+
+      const active = registration.active;
+      if (active?.state === "activated" && !claimRequested) {
+        // clients.claim() also runs during activate, but explicitly requesting
+        // it closes the first-load race where the page is still uncontrolled.
+        claimRequested = true;
+        try {
+          active.postMessage({ type: "autumn-claim-clients" });
+        } catch (error) {
+          console.warn("[Autumn] Could not request service worker control:", error);
+        }
+      }
+
+      if (registration.installing?.state === "redundant" &&
+          !registration.active) {
+        finish(null, new Error("Scramjet service worker installation failed. Check that /nature/sw.js and its controller files load successfully."));
+      }
+    }
+
+    const timeout = setTimeout(() => {
+      const states = [
+        "installing=" + (registration.installing?.state || "none"),
+        "waiting=" + (registration.waiting?.state || "none"),
+        "active=" + (registration.active?.state || "none"),
+        "controller=" + (navigator.serviceWorker.controller?.scriptURL || "none")
+      ].join(", ");
+      finish(null, new Error("Scramjet service worker did not take control. " + states));
+    }, 12000);
+
+    navigator.serviceWorker.addEventListener("controllerchange", check);
+    registration.addEventListener("updatefound", watchWorkers);
+    watch(registration.installing);
+    watch(registration.waiting);
+    watch(registration.active);
     check();
     queueMicrotask(check);
   });
@@ -191,7 +228,6 @@ async function initializeRuntime() {
       scope: BASE,
       updateViaCache: "none"
     });
-    await navigator.serviceWorker.ready;
     const serviceworker = await waitForServiceWorkerControl(registration);
     if (!serviceworker) throw new Error("Scramjet service worker is unavailable.");
 
