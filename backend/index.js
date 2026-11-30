@@ -1,9 +1,26 @@
 
 import dotenv from "dotenv";
 
-// Wispbyte stores this service's environment file at the filesystem root.
-// Load it explicitly instead of relying on Node's working directory.
-dotenv.config({ path: "/.env" });
+// Wispbyte deployments can expose .env either at the filesystem root or
+// inside the service working directory. Load both locations without
+// overwriting variables already supplied by the hosting panel.
+const rootEnvResult = dotenv.config({ path: "/.env" });
+const workingEnvPath = `${process.cwd()}/.env`;
+const workingEnvResult = dotenv.config({ path: workingEnvPath });
+const loadedEnvKeys = [...new Set([
+  ...Object.keys(rootEnvResult.parsed || {}),
+  ...Object.keys(workingEnvResult.parsed || {})
+])];
+console.log("[AUTUMN ENV] Working directory:", process.cwd());
+console.log("[AUTUMN ENV] /.env:", rootEnvResult.error
+  ? `not readable (${rootEnvResult.error.code || rootEnvResult.error.message})`
+  : `read; ${Object.keys(rootEnvResult.parsed || {}).length} variables found`);
+console.log("[AUTUMN ENV] Working-directory .env:", workingEnvResult.error
+  ? `not readable (${workingEnvResult.error.code || workingEnvResult.error.message})`
+  : `read; ${Object.keys(workingEnvResult.parsed || {}).length} variables found`);
+console.log("[AUTUMN ENV] Variable names found:", loadedEnvKeys.length
+  ? loadedEnvKeys.join(", ")
+  : "none");
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
