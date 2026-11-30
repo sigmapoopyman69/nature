@@ -36,6 +36,7 @@ export function createChatService(server, frontendOrigin) {
   const socketTickets = new Map();
   const socketsByUser = new Map();
   const lastSeen = new Map();
+  const activityByUser = new Map();
   const lastMessageAt = new Map();
 
   async function query(sql, params = []) {
@@ -219,6 +220,11 @@ export function createChatService(server, frontendOrigin) {
         if (data.type === "ping") {
           lastSeen.set(user.id, Date.now());
           socket.send(JSON.stringify({ type: "pong", onlineCount: lastSeen.size }));
+        } else if (data.type === "activity") {
+          const activity = data.activity === "listening" ? "listening to music" : "";
+          if (activity) activityByUser.set(user.id, activity);
+          else activityByUser.delete(user.id);
+          broadcast({ type: "activity", userId: user.id, activity });
         } else if (data.type === "message") {
           const message = await sendMessage(user, data);
           socket.send(JSON.stringify({ type: "sent", message }));
@@ -233,6 +239,7 @@ export function createChatService(server, frontendOrigin) {
       if (!set?.size) {
         socketsByUser.delete(user.id);
         lastSeen.delete(user.id);
+        activityByUser.delete(user.id);
       }
       publishPresence();
     });
@@ -406,7 +413,7 @@ export function createChatService(server, frontendOrigin) {
       if (path === "/chat/members" && req.method === "GET") {
         const rows=await query("SELECT id,username,avatar_media_id AS avatarMediaId FROM users ORDER BY username COLLATE NOCASE LIMIT 200");
         const now=Date.now();
-        const members=rows.map(member=>({...member,online:now-(lastSeen.get(member.id)||0)<ONLINE_TIMEOUT}));
+        const members=rows.map(member=>({...member,online:now-(lastSeen.get(member.id)||0)<ONLINE_TIMEOUT,activity:activityByUser.get(member.id)||""}));
         members.sort((a,b)=>Number(b.online)-Number(a.online)||a.username.localeCompare(b.username));
         json(res,200,{members},frontendOrigin); return true;
       }
