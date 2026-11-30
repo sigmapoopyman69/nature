@@ -16,7 +16,10 @@ const address = document.getElementById("address");
 const status = document.getElementById("status");
 const provider = document.getElementById("provider");
 const panel = document.getElementById("settingsPanel");
-const wispInput = document.getElementById("wispUrl");
+const settingsProvider = document.getElementById("settingsProvider");
+const themeSelect = document.getElementById("themeSelect");
+const hideSidebarToggle = document.getElementById("hideSidebarToggle");
+const hideTabBarToggle = document.getElementById("hideTabBarToggle");
 const browserShell = document.getElementById("browserShell");
 const browserForm = document.getElementById("browserForm");
 const browserAddress = document.getElementById("browserAddress");
@@ -69,28 +72,63 @@ function autumnUrlCloakDecode(value) {
   }
 }
 
-provider.value = localStorage.getItem("autumn-search-provider") || "brave";
-provider.addEventListener("change", () => {
-  localStorage.setItem("autumn-search-provider", provider.value);
-});
+function setSearchProvider(value) {
+  const next = value === "duckduckgo" ? "duckduckgo" : "brave";
+  provider.value = next;
+  settingsProvider.value = next;
+  try { localStorage.setItem("autumn-search-provider", next); } catch {}
+}
 
-wispInput.value = WISP_URL;
+try {
+  const savedProvider = localStorage.getItem("autumn-search-provider");
+  setSearchProvider(savedProvider === "duckduckgo" ? "duckduckgo" : "brave");
+} catch {
+  setSearchProvider("brave");
+}
+provider.addEventListener("change", () => setSearchProvider(provider.value));
+settingsProvider.addEventListener("change", () => setSearchProvider(settingsProvider.value));
+
+const themeNames = ["autumn", "spring", "summer", "winter", "rainy"];
+function setTheme(value) {
+  const theme = themeNames.includes(value) ? value : "autumn";
+  document.body.dataset.theme = theme;
+  themeSelect.value = theme;
+  try { localStorage.setItem("autumn-theme", theme); } catch {}
+}
+function setSidebarHidden(hidden) {
+  document.body.classList.toggle("sidebar-hidden", Boolean(hidden));
+  hideSidebarToggle.checked = Boolean(hidden);
+  try { localStorage.setItem("autumn-hide-sidebar", hidden ? "1" : "0"); } catch {}
+}
+function setTabBarHidden(hidden) {
+  document.body.classList.toggle("tabs-hidden", Boolean(hidden));
+  hideTabBarToggle.checked = Boolean(hidden);
+  try { localStorage.setItem("autumn-hide-tabs", hidden ? "1" : "0"); } catch {}
+}
+let savedTheme = "autumn";
+let savedSidebarHidden = false;
+let savedTabsHidden = false;
+try {
+  savedTheme = localStorage.getItem("autumn-theme") || "autumn";
+  savedSidebarHidden = localStorage.getItem("autumn-hide-sidebar") === "1";
+  savedTabsHidden = localStorage.getItem("autumn-hide-tabs") === "1";
+} catch {}
+setTheme(savedTheme);
+setSidebarHidden(savedSidebarHidden);
+setTabBarHidden(savedTabsHidden);
+themeSelect.addEventListener("change", () => setTheme(themeSelect.value));
+hideSidebarToggle.addEventListener("change", () => setSidebarHidden(hideSidebarToggle.checked));
+hideTabBarToggle.addEventListener("change", () => setTabBarHidden(hideTabBarToggle.checked));
+document.getElementById("restoreSidebar").addEventListener("click", () => setSidebarHidden(false));
+
 document.getElementById("settingsToggle").addEventListener("click", () => panel.classList.toggle("open"));
 document.getElementById("closeSettings").addEventListener("click", () => panel.classList.remove("open"));
-document.getElementById("saveSettings").addEventListener("click", () => {
-  wispInput.value = WISP_URL;
-  localStorage.setItem("autumn-wisp-url", WISP_URL);
-  status.textContent = "secure connection address confirmed.";
-  panel.classList.remove("open");
-});
 
 function searchUrl(query) {
   const q = encodeURIComponent(query);
   const engines = {
     brave: "https://search.brave.com/search?q=" + q,
     duckduckgo: "https://duckduckgo.com/?q=" + q,
-    google: "https://www.google.com/search?q=" + q,
-    bing: "https://www.bing.com/search?q=" + q
   };
   return engines[provider.value] || engines.brave;
 }
