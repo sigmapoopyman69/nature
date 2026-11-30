@@ -3,9 +3,9 @@ window.__autumnModuleLoaded = true;
 const BASE = "/nature/";
 // Change this URL to configure the destination shown in the Placeholder app.
 const PLACEHOLDER_URL = "https://movy.sx";
-// Render is the primary backend. Wispbyte remains available as a manual fallback.
-const BACKEND_BASE = "https://autumn-backend-5oi6.onrender.com";
-const WISP_URL = "wss://autumn-backend-5oi6.onrender.com/wisp/";
+// Wispbyte is the active backend. Its HTTPS subdomain routes to the server's primary port.
+const BACKEND_BASE = "https://autumn.wisp.uno";
+const WISP_URL = "wss://autumn.wisp.uno/wisp/";
 // Public client-side GIPHY API key. This is visible in the deployed frontend.
 const GIPHY_API_KEY = "PASTE_YOUR_GIPHY_API_KEY_HERE";
 const TICKET_URL = BACKEND_BASE + "/ticket";
@@ -778,9 +778,9 @@ async function checkBackendHealth() {
     try { data = JSON.parse(body); }
     catch { throw new Error("backend returned non-JSON: " + body.slice(0, 100)); }
     if (data.status !== "online") throw new Error("unexpected health response");
-    status.textContent = "Render backend online · ready to browse.";
+    status.textContent = "Wispbyte backend online · ready to browse.";
     if (!aiBusy && !aiConversation.length) {
-      aiStatus.textContent = "Render backend online · Autumn Scholar is ready.";
+      aiStatus.textContent = "Wispbyte backend online · Autumn Scholar is ready.";
     }
   } catch (error) {
     status.textContent = "backend unreachable · " + (error.name === "TimeoutError" ? "health check timed out after 7 seconds" : (error.message || "connection failed"));
