@@ -119,16 +119,13 @@ setTabBarHidden(savedTabsHidden);
 themeSelect.addEventListener("change", () => setTheme(themeSelect.value));
 hideSidebarToggle.addEventListener("change", () => setSidebarHidden(hideSidebarToggle.checked));
 hideTabBarToggle.addEventListener("change", () => setTabBarHidden(hideTabBarToggle.checked));
-document.getElementById("restoreSidebar").addEventListener("click", () => setSidebarHidden(false));
-
-const settingsToggle = document.getElementById("settingsToggle");
-settingsToggle.addEventListener("click", () => {
+navSettings.addEventListener("click", () => {
   const isOpen = panel.classList.toggle("open");
-  settingsToggle.setAttribute("aria-expanded", String(isOpen));
+  navSettings.setAttribute("aria-expanded", String(isOpen));
 });
 document.getElementById("closeSettings").addEventListener("click", () => {
   panel.classList.remove("open");
-  settingsToggle.setAttribute("aria-expanded", "false");
+  navSettings.setAttribute("aria-expanded", "false");
 });
 
 function searchUrl(query) {
@@ -977,12 +974,6 @@ navChat.addEventListener("click", () => switchApp("chat"));
 navMusic.addEventListener("click", () => switchApp("music"));
 navPlaceholder.addEventListener("click", () => switchApp("placeholder"));
 navAI.addEventListener("click", () => switchApp("ai"));
-navSettings.addEventListener("click", () => {
-  const isOpen = panel.classList.toggle("open");
-  document.getElementById("settingsToggle").setAttribute("aria-expanded", String(isOpen));
-});
-
-
 /* -------------------------------------------------------------------------
    Autumn Chat client. Authentication tokens are stored locally; passwords
    are only sent over HTTPS and are hashed with scrypt on the backend.
