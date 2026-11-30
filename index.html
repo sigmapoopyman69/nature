@@ -605,13 +605,6 @@
     body[data-theme="winter"] .hills{background:linear-gradient(180deg,#dce9f0,#8299aa 35%,#233746 90%)}
     body[data-theme="winter"] .tree-line{opacity:.62;filter:grayscale(.7)}
     body[data-theme="winter"] .leaf{background:#e5f2fa;border-radius:50%;filter:none;animation-duration:27s}
-    body[data-theme="winter"] .seasonal-feature:before{content:"";position:absolute;right:16%;bottom:13%;width:172px;height:105px;background:
-      linear-gradient(#ffe3a0,#c98c50) 24px 38px/25px 23px no-repeat,
-      linear-gradient(#ffe3a0,#c98c50) 122px 38px/25px 23px no-repeat,
-      linear-gradient(#30251f,#30251f) 76px 52px/27px 53px no-repeat,
-      linear-gradient(90deg,#553a2e,#80543c 50%,#4c3329);
-      clip-path:polygon(0 27%,50% 27%,50% 0,100% 0,100% 100%,0 100%);border:2px solid #d8e5ec;box-shadow:0 8px 24px #0b1724aa}
-    body[data-theme="winter"] .seasonal-feature:after{content:"";position:absolute;right:calc(16% - 13px);bottom:calc(13% + 83px);width:198px;height:82px;background:linear-gradient(180deg,#edf5fa,#9eb7c8);clip-path:polygon(50% 0,100% 100%,0 100%);filter:drop-shadow(0 5px 7px #0b172466)}
     body[data-theme="winter"] .leaf{box-shadow:0 0 4px #e8f6ff}
     body[data-theme="rainy"] .scene{background:linear-gradient(180deg,#1d2b37 0%,#465a62 50%,#18252b 100%)}
     body[data-theme="rainy"] .scene:after{background:linear-gradient(90deg,rgba(8,17,22,.35),transparent 70%),linear-gradient(0deg,rgba(5,12,16,.7),transparent 55%)}
@@ -619,8 +612,7 @@
     body[data-theme="rainy"] .moon{background:radial-gradient(circle at 35% 30%,#d7e0df,#84999b 72%,#566a70);box-shadow:0 0 45px #b7d2d244,0 0 130px #b7d2d222}
     body[data-theme="rainy"] .hills{background:linear-gradient(180deg,#455b50,#172a28 85%)}
     body[data-theme="rainy"] .tree-line{opacity:.5;filter:grayscale(.55)}
-    body[data-theme="rainy"] .leaf{width:2px;height:19px;border-radius:2px;background:#b4d4e1;opacity:.62;filter:none;transform:rotate(12deg);animation-name:rain-fall;animation-duration:1.25s!important;animation-timing-function:linear}
-    @keyframes rain-fall{from{translate:0 -12vh;rotate:12deg}to{translate:-12px 112vh;rotate:12deg}}
+    body[data-theme="rainy"] .leaf{display:none}
     body[data-theme="rainy"] .seasonal-feature{background:linear-gradient(110deg,transparent 0 48%,#d6e7ed12 49% 50%,transparent 51%) 0 0/100px 100px}
     @media(max-width:600px){.settings{right:10px;top:12px}.settings-toggle small{max-width:220px}}
     @media(prefers-reduced-motion:reduce){.scene *{animation:none!important;transition:none!important}}
