@@ -17,6 +17,14 @@ self.addEventListener("fetch", (event) => {
 });
 
 // Complete the lifecycle transitions before the page waits for control.
+// Allow the page to explicitly request control after first installation.
+// This makes startup resilient to the activation/clients.claim timing race.
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "autumn-claim-clients") {
+    event.waitUntil(self.clients.claim());
+  }
+});
+
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
