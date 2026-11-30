@@ -1686,7 +1686,7 @@ aiForm.addEventListener("submit", async event => {
   }
 
   const attachedImages = aiPendingImages.slice();
-  const userText = content || "Please describe and help me understand this image.";
+  const userText = content || "Answer any questions or problems this image contains.";
   aiConversation.push({ role: "user", content: userText, images: attachedImages });
   aiWelcome.hidden = true;
   addAIMessage("user", userText, false, null, attachedImages);
