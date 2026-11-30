@@ -1754,7 +1754,7 @@ aiForm.addEventListener("submit", async event => {
 
         if (eventData.type === "delta" && typeof eventData.text === "string") {
           finalText += eventData.text;
-          if (!backupChosen) bubble.textContent = finalText;
+          bubble.textContent = finalText;
           aiStatus.textContent = "Autumn AP is responding…";
         } else if (eventData.type === "done") {
           streamDone = true;
