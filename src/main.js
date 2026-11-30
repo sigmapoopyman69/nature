@@ -121,8 +121,15 @@ hideSidebarToggle.addEventListener("change", () => setSidebarHidden(hideSidebarT
 hideTabBarToggle.addEventListener("change", () => setTabBarHidden(hideTabBarToggle.checked));
 document.getElementById("restoreSidebar").addEventListener("click", () => setSidebarHidden(false));
 
-document.getElementById("settingsToggle").addEventListener("click", () => panel.classList.toggle("open"));
-document.getElementById("closeSettings").addEventListener("click", () => panel.classList.remove("open"));
+const settingsToggle = document.getElementById("settingsToggle");
+settingsToggle.addEventListener("click", () => {
+  const isOpen = panel.classList.toggle("open");
+  settingsToggle.setAttribute("aria-expanded", String(isOpen));
+});
+document.getElementById("closeSettings").addEventListener("click", () => {
+  panel.classList.remove("open");
+  settingsToggle.setAttribute("aria-expanded", "false");
+});
 
 function searchUrl(query) {
   const q = encodeURIComponent(query);
@@ -569,6 +576,7 @@ async function navigate(value, tab = null) {
     const target = normalizeTarget(value);
     browserShell.dataset.hasNavigated = "true";
     browserShell.hidden = false;
+    document.body.classList.add("app-active");
     document.querySelector("body > main").hidden = true;
     if (!tab) tab = browserTabs.find(item => item.id === activeBrowserTabId) || createBrowserTab();
     activateBrowserTab(tab.id);
@@ -604,6 +612,7 @@ document.getElementById("browserNewTab").addEventListener("click", () => {
   const tab = createBrowserTab();
   browserShell.hidden = false;
   browserShell.dataset.hasNavigated = "true";
+  document.body.classList.add("app-active");
   document.querySelector("body > main").hidden = true;
   browserAddress.focus();
   browserStatus.textContent = "new tab · search or enter a website";
@@ -626,6 +635,7 @@ document.getElementById("browserHome").addEventListener("click", () => navigate(
 document.getElementById("browserClose").addEventListener("click", () => {
   browserShell.hidden = true;
   browserShell.dataset.hasNavigated = "false";
+  document.body.classList.remove("app-active");
   document.querySelector("body > main").hidden = false;
 });
 document.querySelectorAll("[data-url]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.url)));
@@ -884,6 +894,7 @@ function switchApp(app) {
   placeholderWorkspace.hidden = !isPlaceholder;
   browserShell.hidden = isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated !== "true";
   document.querySelector("main").hidden = isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated === "true";
+  document.body.classList.toggle("app-active", isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated === "true");
 
   for (const [button, active] of [[navAI,isAI],[navChat,isChat],[navMusic,isMusic],[navPlaceholder,isPlaceholder],[navBrowser,!isAI && !isChat && !isMusic && !isPlaceholder]]) {
     button.classList.toggle("active", active);
@@ -967,8 +978,8 @@ navMusic.addEventListener("click", () => switchApp("music"));
 navPlaceholder.addEventListener("click", () => switchApp("placeholder"));
 navAI.addEventListener("click", () => switchApp("ai"));
 navSettings.addEventListener("click", () => {
-  switchApp("browser");
-  panel.classList.toggle("open");
+  const isOpen = panel.classList.toggle("open");
+  document.getElementById("settingsToggle").setAttribute("aria-expanded", String(isOpen));
 });
 
 
