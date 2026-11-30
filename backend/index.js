@@ -287,7 +287,7 @@ async function handleAIChat(req, res) {
 
       const sendStreamEvent = event => {
         if (!res.destroyed && !res.writableEnded) {
-          res.write("data: " + JSON.stringify(event) + "\\n\\n");
+          res.write("data: " + JSON.stringify(event) + "\n\n");
         }
       };
       const reader = upstream.body.getReader();
@@ -297,10 +297,10 @@ async function handleAIChat(req, res) {
       let messageEnded = false;
 
       const processBlock = block => {
-        const data = block.split(/\\r?\\n/)
+        const data = block.split(/\r?\n/)
           .filter(line => line.startsWith("data:"))
           .map(line => line.slice(5).trim())
-          .join("\\n");
+          .join("\n");
         if (!data || data === "[DONE]") return;
         let event;
         try { event = JSON.parse(data); } catch { return; }
@@ -324,7 +324,7 @@ async function handleAIChat(req, res) {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split(/\\r?\\n\\r?\\n/);
+          const blocks = buffer.split(/\r?\n\r?\n/);
           buffer = blocks.pop() || "";
           for (const block of blocks) processBlock(block);
           if (res.destroyed) {
