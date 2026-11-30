@@ -562,7 +562,6 @@ if (goto) {
 // sends chat messages and a selected model to the protected /ai/chat route.
 // ---------------------------------------------------------------------------
 const AI_CHAT_URL = BACKEND_BASE + "/ai/chat";
-const AI_BACKUP_URL = BACKEND_BASE + "/ai/backup";
 const AI_DIAGNOSTIC_URL = BACKEND_BASE + "/ai/diagnostic";
 const aiWorkspace = document.getElementById("aiWorkspace");
 const aiMessagesEl = document.getElementById("aiMessages");
@@ -1698,91 +1697,6 @@ aiForm.addEventListener("submit", async event => {
   aiSend.disabled = true;
   aiStatus.textContent = "Thinking with " + aiModel.options[aiModel.selectedIndex].text + "...";
   const pending = addAIMessage("assistant", "Thinking…");
-  let switchPromptShown = false;
-  let backupChosen = false;
-  let backupFinished = false;
-  let backupTask = null;
-  let resolveSwitchChoice;
-  const switchChoice = new Promise(resolve => { resolveSwitchChoice = resolve; });
-
-  const showBackupPrompt = (reason, retryable) => {
-    const bubble = pending.querySelector(".ai-bubble");
-    const content = pending.querySelector(".ai-message-content");
-    if (content.querySelector(".ai-backup-choice")) return;
-
-    const prompt = document.createElement("div");
-    prompt.className = "ai-backup-choice";
-    prompt.style.cssText = "margin-top:12px;padding:12px;border:1px solid rgba(201,133,65,.45);border-radius:12px;background:rgba(201,133,65,.09);";
-    const message = document.createElement("div");
-    message.textContent = (reason || "Gemini is taking longer than expected.") +
-      (retryable ? " Would you like to switch to the backup model?" : " Gemini could not complete this request. Would you like to use the backup model?");
-    message.style.cssText = "font-size:13px;line-height:1.45;margin-bottom:10px;";
-    const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
-    const switchButton = document.createElement("button");
-    switchButton.type = "button";
-    switchButton.textContent = "Switch to backup";
-    switchButton.style.cssText = "border:0;border-radius:8px;padding:8px 12px;background:#b86d2d;color:white;cursor:pointer;";
-    const waitButton = document.createElement("button");
-    waitButton.type = "button";
-    waitButton.textContent = retryable ? "Keep waiting" : "Dismiss";
-    waitButton.style.cssText = "border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:8px 12px;background:transparent;color:inherit;cursor:pointer;";
-
-    switchButton.addEventListener("click", () => {
-      if (backupChosen) return;
-      backupChosen = true;
-      prompt.remove();
-      bubble.textContent = "Switching backend model…";
-      aiStatus.textContent = "Switching backend model…";
-      backupTask = (async () => {
-        const backupResponse = await fetch(AI_BACKUP_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          cache: "no-store",
-          signal: AbortSignal.timeout(90000),
-          body: JSON.stringify({
-            assistant: "gemini-ap",
-            messages: aiConversation.slice(-12).map(message => ({
-              role: message.role,
-              content: message.content
-            }))
-          })
-        });
-        const backupData = await backupResponse.json().catch(() => ({}));
-        if (!backupResponse.ok || typeof backupData.text !== "string" || !backupData.text.trim()) {
-          throw new Error(backupData.details || backupData.error || "The backup model could not respond.");
-        }
-        backupFinished = true;
-        renderAIText(bubble, backupData.text);
-        const attribution = document.createElement("div");
-        attribution.className = "ai-model-attribution";
-        attribution.textContent = backupData.model_label || "Autumn AP · Gemma 4 backup";
-        content.append(attribution);
-        aiConversation.push({ role: "assistant", content: backupData.text, model: "gemini-ap" });
-        saveAIConversation();
-        aiStatus.textContent = "Reply complete · " + attribution.textContent;
-      })().catch(error => {
-        bubble.textContent = "Backup model failed: " + (error?.message || "Unknown error.");
-        aiStatus.textContent = "Backup model failed.";
-      });
-      resolveSwitchChoice(true);
-    });
-
-    waitButton.addEventListener("click", () => {
-      prompt.remove();
-      resolveSwitchChoice(false);
-      if (!retryable) {
-        bubble.textContent = "Gemini could not complete this reply. You can send your message again or select another model.";
-        aiStatus.textContent = "Gemini request failed.";
-      } else {
-        aiStatus.textContent = "Still waiting for Autumn AP (Gemini)…";
-      }
-    });
-    actions.append(switchButton, waitButton);
-    prompt.append(message, actions);
-    content.append(prompt);
-  };
-
   try {
     const response = await fetch(AI_CHAT_URL, {
       method: "POST",
@@ -1842,22 +1756,13 @@ aiForm.addEventListener("submit", async event => {
           finalText += eventData.text;
           if (!backupChosen) bubble.textContent = finalText;
           aiStatus.textContent = "Autumn AP is responding…";
-        } else if (eventData.type === "offer_switch") {
-          if (!backupChosen) {
-            switchPromptShown = true;
-            showBackupPrompt(eventData.reason, eventData.retryable !== false);
-          }
         } else if (eventData.type === "done") {
           streamDone = true;
-          if (!backupChosen) {
-            switchPromptShown = false;
-            pending.querySelector(".ai-backup-choice")?.remove();
-          }
           if (typeof eventData.text === "string") finalText = eventData.text;
           data = eventData;
         } else if (eventData.type === "error") {
           const detail = eventData.details ? " · " + eventData.details : "";
-          throw new Error((eventData.error || "gemini_stream_failed") + detail);
+          throw new Error((eventData.error || "mistral_stream_failed") + detail);
         }
       };
 
@@ -1871,34 +1776,8 @@ aiForm.addEventListener("submit", async event => {
       }
       buffer += decoder.decode();
       if (buffer.trim()) handleStreamBlock(buffer);
-      if (switchPromptShown && !backupChosen && !streamDone) {
-        const choseBackup = await switchChoice;
-        if (!choseBackup) {
-          throw new Error("Gemini did not complete a response. No backup model was selected.");
-        }
-      }
-      if (backupChosen) {
-        if (finalText.trim() && streamDone) {
-          const late = document.createElement("div");
-          late.className = "ai-late-response";
-          late.style.cssText = "margin-top:12px;padding:12px;border:1px dashed rgba(201,133,65,.7);border-radius:12px;background:rgba(201,133,65,.07);";
-          const lateLabel = document.createElement("div");
-          lateLabel.textContent = "Late Gemini response · arrived after switching";
-          lateLabel.style.cssText = "font-size:12px;font-weight:700;opacity:.8;margin-bottom:8px;";
-          const lateText = document.createElement("div");
-          renderAIText(lateText, finalText);
-          late.append(lateLabel, lateText);
-          pending.querySelector(".ai-message-content").append(late);
-        }
-        if (backupTask) await backupTask;
-        if (!backupFinished && !finalText.trim() && !backupTask) {
-          throw new Error("The backup model did not complete and Gemini did not return a response.");
-        }
-      } else if (switchPromptShown && !streamDone) {
-        // The user dismissed the switch offer after Gemini failed; keep the
-        // explanatory message in the chat instead of replacing it with an error.
-      } else if (!streamDone || !finalText.trim()) {
-        throw new Error("Autumn AP's response stream ended before completion.");
+      if (!streamDone || !finalText.trim()) {
+        throw new Error("Autumn AP's Mistral response stream ended before completion.");
       }
     } else {
       const bodyText = await response.text();
@@ -1919,19 +1798,17 @@ aiForm.addEventListener("submit", async event => {
       finalText = data.text;
     }
 
-    if (!backupChosen) {
-      const actualModel = data.assistant || data.model || aiModel.value;
-      const modelOption = [...aiModel.options].find(option => option.value === actualModel);
-      const modelLabel = modelOption?.text || actualModel;
-      renderAIText(pending.querySelector(".ai-bubble"), finalText);
-      const attribution = document.createElement("div");
-      attribution.className = "ai-model-attribution";
-      attribution.textContent = data.model_label || modelOption?.text.split(" · ")[0] || actualModel;
-      pending.querySelector(".ai-message-content").append(attribution);
-      aiConversation.push({ role: "assistant", content: finalText, model: actualModel });
-      saveAIConversation();
-      aiStatus.textContent = "Reply complete · " + (data.model_label || modelLabel);
-    }
+    const actualModel = data.assistant || data.model || aiModel.value;
+    const modelOption = [...aiModel.options].find(option => option.value === actualModel);
+    const modelLabel = modelOption?.text || actualModel;
+    renderAIText(pending.querySelector(".ai-bubble"), finalText);
+    const attribution = document.createElement("div");
+    attribution.className = "ai-model-attribution";
+    attribution.textContent = data.model_label || modelOption?.text.split(" · ")[0] || actualModel;
+    pending.querySelector(".ai-message-content").append(attribution);
+    aiConversation.push({ role: "assistant", content: finalText, model: actualModel });
+    saveAIConversation();
+    aiStatus.textContent = "Reply complete · " + (data.model_label || modelLabel);
   } catch (error) {
     pending.remove();
     const message = error?.message || "Something went wrong while contacting Autumn AI.";
