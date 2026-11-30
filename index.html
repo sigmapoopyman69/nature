@@ -551,6 +551,75 @@
     @media(max-width:900px){.chat-members{width:165px;padding:14px 8px}}
     @media(max-width:700px){.chat-workspace{inset:44px 0 0 56px}.chat-rail{width:170px;padding:14px 8px}.chat-members{display:none}.chat-topbar{padding:0 13px}.chat-conversation-head{padding:0 13px}.chat-messages{padding:16px 13px}.chat-compose{padding:10px 12px 7px}.chat-compose-hint{padding:0 13px 10px}.chat-auth-card{padding:24px}.chat-gif-picker{margin:0 12px 8px}}
     @media(max-width:470px){.chat-rail{width:130px}.chat-section-label,.chat-friends-heading{font-size:8px}.chat-nav-item{font-size:10px;padding:9px 6px}.chat-add-friend{flex-direction:column}.chat-add-friend button{width:100%}.chat-room-desc{max-width:180px}.chat-account{gap:5px;font-size:9px}.chat-account button{padding:7px}}
+  
+    /* Seasonal themes and compact workspace controls. */
+    .settings{max-height:min(82vh,680px);overflow:auto}
+    .settings-heading-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
+    .settings-heading-row h2{margin:0 0 5px;font-size:15px;letter-spacing:.02em}
+    .settings-heading-row p{margin:0;font-size:11px;color:var(--muted)}
+    .settings-close{width:28px;height:28px;flex:none;border:1px solid var(--line);border-radius:8px;background:#171311;color:var(--cream);font-size:19px;cursor:pointer}
+    .settings-group{margin:0 0 16px}
+    .settings-group>label{display:block;margin:0 0 7px;color:#d7b99e;font-size:10px}
+    .settings-select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#171311;color:var(--cream);font-size:12px;outline:none}
+    .settings-select:focus{border-color:#d18a55}
+    .settings-toggles{padding-top:5px;border-top:1px solid var(--line)}
+    .settings-toggle{display:flex!important;align-items:center;justify-content:space-between;gap:14px;margin:12px 0 0!important;cursor:pointer}
+    .settings-toggle strong,.settings-toggle small{display:block}
+    .settings-toggle strong{color:var(--cream);font-size:11px;font-weight:600}
+    .settings-toggle small{margin-top:3px;color:var(--muted);font-size:9px}
+    .settings-toggle input{width:17px;height:17px;flex:none;accent-color:#c87946}
+    #restoreSidebar{display:none;position:fixed;z-index:80;top:12px;left:12px;width:38px;height:38px;border:1px solid rgba(231,196,164,.2);border-radius:10px;background:rgba(25,21,19,.94);color:#f2e6d9;font-size:18px;cursor:pointer;box-shadow:0 5px 22px #0006}
+    body.sidebar-hidden #restoreSidebar{display:block}
+    body.sidebar-hidden .side-nav{display:none!important}
+    body.sidebar-hidden>main{margin-left:0!important}
+    body.sidebar-hidden .browser-shell{inset:0!important}
+    body.sidebar-hidden .ai-workspace{inset:0!important}
+    body.sidebar-hidden .music-workspace,body.sidebar-hidden .chat-workspace{inset:0!important}
+    body.sidebar-hidden .placeholder-workspace{inset:0!important}
+    body.tabs-hidden .browser-tab-strip{display:none!important}
+    .grain{display:none!important}
+    .scene .seasonal-feature{position:absolute;z-index:1;inset:0;pointer-events:none}
+    .scene .moon,.scene .hills,.scene .tree-line{transition:background .35s ease,opacity .35s ease,filter .35s ease}
+    body[data-theme="spring"] .scene{background:linear-gradient(180deg,#9ac8d1 0%,#c3dfd1 43%,#668b65 100%)}
+    body[data-theme="spring"] .scene:after{background:linear-gradient(90deg,rgba(17,35,28,.2),transparent 70%),linear-gradient(0deg,rgba(17,35,28,.35),transparent 55%)}
+    body[data-theme="spring"] .stars{opacity:.12}
+    body[data-theme="spring"] .moon{width:clamp(110px,15vw,190px);background:radial-gradient(circle at 35% 30%,#fff4c8,#f3d88b 65%,#d8bd77);box-shadow:0 0 65px #fff0b766}
+    body[data-theme="spring"] .hills{height:38%;background:linear-gradient(180deg,#7eb879,#315e45 85%);clip-path:polygon(0 48%,15% 20%,31% 48%,48% 13%,67% 46%,83% 18%,100% 43%,100% 100%,0 100%)}
+    body[data-theme="spring"] .tree-line{opacity:.18}
+    body[data-theme="spring"] .leaf{background:#b7df9d;border-radius:50% 0 50% 50%;filter:none}
+    body[data-theme="spring"] .seasonal-feature{background-image:radial-gradient(5px 5px at 14% 82%,#f6c7d5 48%,transparent 55%),radial-gradient(4px 4px at 20% 76%,#fff2b8 48%,transparent 55%),radial-gradient(5px 5px at 34% 87%,#f5d1e2 48%,transparent 55%),radial-gradient(4px 4px at 47% 79%,#fff0b0 48%,transparent 55%),radial-gradient(5px 5px at 61% 88%,#f6c7d5 48%,transparent 55%),radial-gradient(4px 4px at 75% 78%,#fff2b8 48%,transparent 55%),radial-gradient(5px 5px at 89% 86%,#f5d1e2 48%,transparent 55%)}
+    body[data-theme="summer"] .scene{background:linear-gradient(180deg,#5b9fc0 0%,#e2b66f 58%,#9b7545 100%)}
+    body[data-theme="summer"] .scene:after{background:linear-gradient(90deg,rgba(15,31,39,.15),transparent 70%),linear-gradient(0deg,rgba(32,28,15,.4),transparent 55%)}
+    body[data-theme="summer"] .stars{opacity:.05}
+    body[data-theme="summer"] .moon{width:clamp(130px,17vw,220px);right:14%;top:7%;background:radial-gradient(circle at 35% 30%,#fff5b5,#ffd35c 70%,#efa83f);box-shadow:0 0 45px #ffe28a99,0 0 150px #ffd35c66}
+    body[data-theme="summer"] .moon:before{display:none}
+    body[data-theme="summer"] .hills{height:37%;background:linear-gradient(180deg,#79a957,#355d38 85%)}
+    body[data-theme="summer"] .tree-line{opacity:.45;filter:none}
+    body[data-theme="summer"] .leaf{background:#84ad54;filter:none}
+    body[data-theme="summer"] .seasonal-feature{background:repeating-conic-gradient(from 0deg at 86% 19%,#ffe9a022 0deg 5deg,transparent 5deg 15deg);mask-image:radial-gradient(circle at 86% 19%,#000 0,transparent 24%)}
+    body[data-theme="winter"] .scene{background:linear-gradient(180deg,#182b43 0%,#536c80 54%,#1c2d3b 100%)}
+    body[data-theme="winter"] .scene:after{background:linear-gradient(90deg,rgba(9,18,31,.28),transparent 70%),linear-gradient(0deg,rgba(8,16,25,.65),transparent 58%)}
+    body[data-theme="winter"] .stars{opacity:.7}
+    body[data-theme="winter"] .moon{background:radial-gradient(circle at 35% 30%,#fff,#d9e8f5 68%,#9eb8d0);box-shadow:0 0 45px #d9e8f566,0 0 140px #b7d5ed44}
+    body[data-theme="winter"] .moon:before{opacity:.1}
+    body[data-theme="winter"] .hills{background:linear-gradient(180deg,#dce9f0,#8299aa 35%,#233746 90%)}
+    body[data-theme="winter"] .tree-line{opacity:.62;filter:grayscale(.7)}
+    body[data-theme="winter"] .leaf{background:#e5f2fa;border-radius:50%;filter:none;animation-duration:27s}
+    body[data-theme="winter"] .seasonal-feature:before{content:"";position:absolute;right:16%;bottom:13%;width:172px;height:105px;background:linear-gradient(90deg,#553a2e,#80543c 50%,#4c3329);clip-path:polygon(0 27%,50% 27%,50% 0,100% 0,100% 100%,0 100%);border:2px solid #d8e5ec;box-shadow:0 8px 24px #0b1724aa}
+    body[data-theme="winter"] .seasonal-feature:after{content:"";position:absolute;right:calc(16% - 13px);bottom:calc(13% + 83px);width:198px;height:82px;background:linear-gradient(180deg,#edf5fa,#9eb7c8);clip-path:polygon(50% 0,100% 100%,0 100%);filter:drop-shadow(0 5px 7px #0b172466)}
+    body[data-theme="winter"] .leaf{box-shadow:0 0 4px #e8f6ff}
+    body[data-theme="rainy"] .scene{background:linear-gradient(180deg,#1d2b37 0%,#465a62 50%,#18252b 100%)}
+    body[data-theme="rainy"] .scene:after{background:linear-gradient(90deg,rgba(8,17,22,.35),transparent 70%),linear-gradient(0deg,rgba(5,12,16,.7),transparent 55%)}
+    body[data-theme="rainy"] .stars{opacity:.08}
+    body[data-theme="rainy"] .moon{background:radial-gradient(circle at 35% 30%,#d7e0df,#84999b 72%,#566a70);box-shadow:0 0 45px #b7d2d244,0 0 130px #b7d2d222}
+    body[data-theme="rainy"] .hills{background:linear-gradient(180deg,#455b50,#172a28 85%)}
+    body[data-theme="rainy"] .tree-line{opacity:.5;filter:grayscale(.55)}
+    body[data-theme="rainy"] .leaf{width:2px;height:19px;border-radius:2px;background:#b4d4e1;opacity:.62;filter:none;transform:rotate(12deg);animation-name:rain-fall;animation-duration:1.25s!important;animation-timing-function:linear}
+    @keyframes rain-fall{from{translate:0 -12vh;rotate:12deg}to{translate:-12px 112vh;rotate:12deg}}
+    body[data-theme="rainy"] .seasonal-feature{background:linear-gradient(110deg,transparent 0 48%,#d6e7ed12 49% 50%,transparent 51%) 0 0/100px 100px}
+    @media(max-width:600px){.settings{right:10px;top:12px}.settings-toggle small{max-width:220px}}
+    @media(prefers-reduced-motion:reduce){.scene *{animation:none!important;transition:none!important}}
+
   </style>
 </head>
 <body>
@@ -569,6 +638,7 @@
       </svg>
     </div>
     <div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div>
+    <div class="seasonal-feature"></div>
     <div class="grain"></div>
   </div>
 
@@ -584,6 +654,8 @@
     <button class="side-tab" id="navSettings" type="button"><span class="nav-icon">⚙</span><span>Settings</span></button>
   </nav>
 
+  <button id="restoreSidebar" type="button" aria-label="Show sidebar" title="Show sidebar">☰</button>
+
   <header class="topbar">
     <a class="home-button" href="./" aria-label="Home">⌂ <span>home</span></a>
     <button class="settings-button" type="button" id="settingsToggle" aria-label="Open settings">⚙ <span>settings</span></button>
@@ -595,7 +667,7 @@
       <form id="searchForm" class="search-shell" autocomplete="off">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
         <input id="address" type="text" placeholder="search the web or enter a url..." aria-label="Search the web or enter a URL" spellcheck="false">
-        <select id="provider" aria-label="search provider"><option value="brave">brave</option><option value="duckduckgo">duckduckgo</option><option value="google">google</option><option value="bing">bing</option></select>
+        <select id="provider" aria-label="search provider"><option value="brave">brave</option><option value="duckduckgo">duckduckgo</option></select>
         <button class="go" type="submit">explore ↗</button>
       </form>
       <p class="hint" id="status" role="status">choose a search engine and explore the web.</p>
@@ -609,21 +681,31 @@
     </section>
   </main>
 
-  <section class="settings" id="settingsPanel" aria-label="Connection settings">
-    <h2>connection settings</h2>
-    <p>add your secure wisp websocket address here once the backend is running.</p>
-    <label for="wispUrl">wisp websocket url</label>
-    <input id="wispUrl" type="url" placeholder="wss://autumn.wisp.uno/wisp/">
-    <div class="settings-actions"><button type="button" id="closeSettings">close</button><button type="button" class="save" id="saveSettings">save address</button></div>
-    <div class="backend-diagnostics">
-      <h3>backend diagnostics</h3>
-      <p>Check the Render connection before browsing.</p>
-      <div class="diag-row"><span>Health</span><span id="diagHealth">not tested</span></div>
-      <div class="diag-row"><span>Ticket</span><span id="diagTicket">not tested</span></div>
-      <div class="diag-row"><span>WebSocket</span><span id="diagSocket">not tested</span></div>
-      <div class="diag-row"><span>Gateway access (models list)</span><span id="diagGateway">not tested</span></div>
-      <div class="diag-row"><span>AI response</span><span id="diagAI">not tested</span></div>
-      <button type="button" class="save diag-run" id="runDiagnostics">run all tests</button>
+  <section class="settings" id="settingsPanel" aria-label="Autumn settings">
+    <div class="settings-heading-row">
+      <div><h2>Autumn settings</h2><p>Make your workspace feel right at home.</p></div>
+      <button type="button" class="settings-close" id="closeSettings" aria-label="Close settings">×</button>
+    </div>
+    <div class="settings-group">
+      <label for="settingsProvider">Search engine</label>
+      <select id="settingsProvider" class="settings-select">
+        <option value="brave">Brave</option>
+        <option value="duckduckgo">DuckDuckGo</option>
+      </select>
+    </div>
+    <div class="settings-group">
+      <label for="themeSelect">Appearance</label>
+      <select id="themeSelect" class="settings-select">
+        <option value="autumn">Autumn · Default</option>
+        <option value="spring">Spring</option>
+        <option value="summer">Summer</option>
+        <option value="winter">Winter</option>
+        <option value="rainy">Rainy Day</option>
+      </select>
+    </div>
+    <div class="settings-group settings-toggles">
+      <label class="settings-toggle" for="hideSidebarToggle"><span><strong>Hide sidebar</strong><small>Give apps the full screen width.</small></span><input id="hideSidebarToggle" type="checkbox"></label>
+      <label class="settings-toggle" for="hideTabBarToggle"><span><strong>Hide browser tabs</strong><small>Give videos and pages more vertical space.</small></span><input id="hideTabBarToggle" type="checkbox"></label>
     </div>
   </section>
 
