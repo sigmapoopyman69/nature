@@ -34,12 +34,15 @@ const AI_ASSISTANTS = {
   }
 };
 
-const GEMINI_MODELS = {
+const MISTRAL_ASSISTANTS = {
   "gemini-ap": {
     name: "Autumn AP",
-    model: "gemini-3.8-flash",
+    model: "mistral-small-latest",
     system: "You are Autumn AP, a helpful, accurate, and thoughtful AI assistant in Autumn. Give clear, useful answers with strong reasoning, explain concepts accessibly, and acknowledge uncertainty instead of guessing."
-  },
+  }
+};
+
+const GEMINI_MODELS = {
   "gemini-hydrogen": {
     name: "Gemini Hydrogen",
     model: "gemini-4-hydrogen",
@@ -171,8 +174,9 @@ async function handleAIChat(req, res) {
     const payload = await readAIRequest(req);
     const assistantId = payload?.assistant || payload?.model;
     const assistant = AI_ASSISTANTS[assistantId];
+    const mistral = MISTRAL_ASSISTANTS[assistantId];
     const gemini = GEMINI_MODELS[assistantId];
-    if (!assistant && !gemini) {
+    if (!assistant && !mistral && !gemini) {
       return sendJSON(res, 400, { error: "unsupported_assistant" }, FRONTEND_ORIGIN);
     }
 
@@ -220,6 +224,143 @@ async function handleAIChat(req, res) {
 
     if (!messages.some(message => message.role === "user")) {
       return sendJSON(res, 400, { error: "missing_user_message" }, FRONTEND_ORIGIN);
+    }
+
+    if (mistral) {
+      const apiKey = process.env.MISTRAL_API_KEY;
+      if (!apiKey) {
+        console.error("[AUTUMN AI] Mistral API key is missing");
+        return sendJSON(res, 503, { error: "mistral_not_configured" }, FRONTEND_ORIGIN);
+      }
+      if (messages.some(message => typeof message.content !== "string")) {
+        return sendJSON(res, 400, { error: "mistral_text_messages_only" }, FRONTEND_ORIGIN);
+      }
+
+      console.log("[AUTUMN AI] Request:", mistral.name, mistral.model);
+      let upstream;
+      try {
+        upstream = await fetch("https://api.mistral.ai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model: mistral.model,
+            messages: [{ role: "system", content: mistral.system }, ...messages],
+            max_tokens: 1200,
+            stream: true
+          }),
+          signal: AbortSignal.timeout(90000)
+        });
+      } catch (error) {
+        return sendJSON(res, 502, {
+          error: "mistral_connection_error",
+          details: String(error?.message || error).slice(0, 240)
+        }, FRONTEND_ORIGIN);
+      }
+
+      if (!upstream.ok) {
+        const failure = await upstream.json().catch(() => ({}));
+        const detail = failure?.message || failure?.error?.message ||
+          failure?.error || "Mistral API request failed.";
+        console.error("[AUTUMN AI] Mistral HTTP status:", upstream.status, String(detail).slice(0, 300));
+        return sendJSON(res, 502, {
+          error: "mistral_provider_error",
+          provider_status: upstream.status,
+          details: String(detail).slice(0, 400)
+        }, FRONTEND_ORIGIN);
+      }
+      if (!upstream.body) {
+        return sendJSON(res, 502, { error: "mistral_stream_unavailable" }, FRONTEND_ORIGIN);
+      }
+
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "Connection": "keep-alive",
+        "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
+        "Vary": "Origin",
+        "X-Accel-Buffering": "no"
+      });
+      res.flushHeaders?.();
+
+      const sendStreamEvent = event => {
+        if (!res.destroyed && !res.writableEnded) {
+          res.write("data: " + JSON.stringify(event) + "\n\n");
+        }
+      };
+      const reader = upstream.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let streamedText = "";
+
+      const processBlock = block => {
+        const data = block.split(/\r?\n/)
+          .filter(line => line.startsWith("data:"))
+          .map(line => line.slice(5).trim())
+          .join("\n");
+        if (!data || data === "[DONE]") return;
+        let event;
+        try { event = JSON.parse(data); } catch { return; }
+        const delta = event?.choices?.[0]?.delta?.content;
+        const text = typeof delta === "string"
+          ? delta
+          : Array.isArray(delta)
+            ? delta.filter(part => typeof part?.text === "string").map(part => part.text).join("")
+            : "";
+        if (text) {
+          streamedText += text;
+          sendStreamEvent({ type: "delta", text });
+        }
+        if (event?.error) {
+          const detail = event.error.message || JSON.stringify(event.error);
+          sendStreamEvent({ type: "error", error: "mistral_stream_error", details: String(detail).slice(0, 300) });
+        }
+      };
+
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || "";
+          for (const block of blocks) processBlock(block);
+          if (res.destroyed) {
+            await reader.cancel().catch(() => {});
+            return;
+          }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) processBlock(buffer);
+      } catch (error) {
+        console.error("[AUTUMN AI] Mistral stream failed:", error?.message || error);
+        sendStreamEvent({
+          type: "error",
+          error: "mistral_stream_failed",
+          details: String(error?.message || error).slice(0, 240)
+        });
+        if (!res.destroyed && !res.writableEnded) res.end();
+        return;
+      }
+
+      if (!streamedText.trim()) {
+        sendStreamEvent({ type: "error", error: "empty_ai_response", details: "Mistral returned no text." });
+      } else {
+        console.log("[AUTUMN AI] Mistral stream completed:", mistral.name);
+        sendStreamEvent({
+          type: "done",
+          text: streamedText,
+          model: assistantId,
+          model_id: mistral.model,
+          assistant: assistantId,
+          model_label: "Autumn AP · Mistral",
+          provider: "mistral"
+        });
+      }
+      if (!res.destroyed && !res.writableEnded) res.end();
+      return;
     }
 
     if (gemini) {
@@ -542,49 +683,6 @@ async function handleAIChat(req, res) {
 }
 
 
-async function handleAIBackup(req, res) {
-  if (req.headers.origin !== FRONTEND_ORIGIN) {
-    return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
-  }
-  const ip = req.socket.remoteAddress || "unknown";
-  if (!allowRequest(ip)) {
-    return sendJSON(res, 429, { error: "rate_limit_exceeded" }, FRONTEND_ORIGIN);
-  }
-  try {
-    const payload = await readAIRequest(req, 2 * 1024 * 1024);
-    if (payload?.assistant !== "gemini-ap" || !Array.isArray(payload.messages) ||
-        payload.messages.length < 1 || payload.messages.length > 12 ||
-        payload.messages.some(message =>
-          !message || !["user", "assistant"].includes(message.role) ||
-          typeof message.content !== "string" || message.content.length > 12000)) {
-      return sendJSON(res, 400, { error: "invalid_backup_request" }, FRONTEND_ORIGIN);
-    }
-    if (!payload.messages.some(message => message.role === "user")) {
-      return sendJSON(res, 400, { error: "missing_user_message" }, FRONTEND_ORIGIN);
-    }
-    const system = GEMINI_MODELS["gemini-ap"].system;
-    const answer = await requestOpenRouterCompletion(
-      "google/gemma-4-31b-it:free",
-      system,
-      payload.messages
-    );
-    return sendJSON(res, 200, {
-      text: answer,
-      model: "gemini-ap",
-      assistant: "gemini-ap",
-      model_id: "google/gemma-4-31b-it:free",
-      model_label: "Autumn AP · Gemma 4 backup",
-      provider: "openrouter"
-    }, FRONTEND_ORIGIN);
-  } catch (error) {
-    console.error("[AUTUMN AI] User-selected Gemma backup failed:", error?.message || error);
-    return sendJSON(res, 502, {
-      error: "gemma_backup_failed",
-      details: String(error?.message || error).slice(0, 300)
-    }, FRONTEND_ORIGIN);
-  }
-}
-
 async function handleAIDiagnostic(req, res) {
   if (req.headers.origin !== FRONTEND_ORIGIN) {
     return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
@@ -641,7 +739,8 @@ const server = http.createServer((req, res) => {
       status: "online",
       service: "autumn-wisp",
       port: PORT,
-      ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY),
+      ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY || process.env.MISTRAL_API_KEY),
+      mistral_configured: Boolean(process.env.MISTRAL_API_KEY),
       gemini_configured: Boolean(process.env.GEMINI_API_KEY)
     });
 
@@ -726,20 +825,6 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
 
-  if (url.pathname === "/ai/backup" && req.method === "OPTIONS") {
-    if (origin !== FRONTEND_ORIGIN) {
-      return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
-    }
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-      "Access-Control-Max-Age": "600",
-      "Vary": "Origin"
-    });
-    return res.end();
-  }
-
   // Read-only AI Gateway diagnostic preflight
   if (url.pathname === "/ai/diagnostic" && req.method === "OPTIONS") {
     if (origin !== FRONTEND_ORIGIN) {
@@ -753,11 +838,6 @@ const server = http.createServer((req, res) => {
       "Vary": "Origin"
     });
     return res.end();
-  }
-
-  if (url.pathname === "/ai/backup" && req.method === "POST") {
-    void handleAIBackup(req, res);
-    return;
   }
 
   if (url.pathname === "/ai/diagnostic" && req.method === "POST") {
@@ -860,6 +940,7 @@ server.listen(PORT, "0.0.0.0", () => {
     "Cloudflare Workers AI:",
     process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN ? "CONFIGURED" : "MISSING"
   );
+  console.log("Mistral API:", process.env.MISTRAL_API_KEY ? "CONFIGURED" : "MISSING");
   console.log("Google Gemini API:", process.env.GEMINI_API_KEY ? "CONFIGURED" : "MISSING");
   console.log("--------------------------------");
 });
