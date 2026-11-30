@@ -620,6 +620,24 @@
     @media(max-width:600px){.settings{right:10px;top:12px}.settings-toggle small{max-width:220px}}
     @media(prefers-reduced-motion:reduce){.scene *{animation:none!important;transition:none!important}}
 
+  
+    /* Apply each season's palette to the app chrome as well as the home scene. */
+    body[data-theme="spring"] .side-nav,body[data-theme="spring"] .browser-toolbar,body[data-theme="spring"] .ai-top{background:#1d3028!important;border-color:#8ebc9a44!important}
+    body[data-theme="spring"] .settings{background:#20352c;border-color:#9bc9a255}
+    body[data-theme="spring"] .side-tab.active{color:#c8edc1;background:#294a36;border-color:#8ebc9a55;box-shadow:inset 3px 0 #9acb87!important}
+    body[data-theme="summer"] .side-nav,body[data-theme="summer"] .browser-toolbar,body[data-theme="summer"] .ai-top{background:#30271b!important;border-color:#e7c27b44!important}
+    body[data-theme="summer"] .settings{background:#342b1e;border-color:#e7c27b55}
+    body[data-theme="summer"] .side-tab.active{color:#ffe3a1;background:#4b3a20;border-color:#e7c27b55;box-shadow:inset 3px 0 #f2c45e!important}
+    body[data-theme="winter"] .side-nav,body[data-theme="winter"] .browser-toolbar,body[data-theme="winter"] .ai-top{background:#182737!important;border-color:#a9c5dc44!important}
+    body[data-theme="winter"] .settings{background:#1b2d3d;border-color:#a9c5dc55}
+    body[data-theme="winter"] .side-tab.active{color:#d6eaff;background:#263e53;border-color:#a9c5dc55;box-shadow:inset 3px 0 #9fc7e8!important}
+    body[data-theme="rainy"] .side-nav,body[data-theme="rainy"] .browser-toolbar,body[data-theme="rainy"] .ai-top{background:#1d2a30!important;border-color:#a9c1c744!important}
+    body[data-theme="rainy"] .settings{background:#202f35;border-color:#a9c1c755}
+    body[data-theme="rainy"] .side-tab.active{color:#d0e5e9;background:#2a4046;border-color:#a9c1c755;box-shadow:inset 3px 0 #a5c7d0!important}
+    .side-nav{backdrop-filter:none!important}
+    .leaf{filter:none!important}
+    .tree-line svg g[filter="url(#softTree)"]{filter:none}
+
   </style>
 </head>
 <body>
