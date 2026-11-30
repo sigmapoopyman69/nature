@@ -34,10 +34,10 @@ const AI_ASSISTANTS = {
   }
 };
 
-const MISTRAL_ASSISTANTS = {
+const COHERE_ASSISTANTS = {
   "gemini-ap": {
     name: "Autumn AP",
-    model: "mistral-small-latest",
+    model: "command-a-03-2025",
     system: "You are Autumn AP, a helpful, accurate, and thoughtful AI assistant in Autumn. Give clear, useful answers with strong reasoning, explain concepts accessibly, and acknowledge uncertainty instead of guessing."
   }
 };
@@ -174,9 +174,9 @@ async function handleAIChat(req, res) {
     const payload = await readAIRequest(req);
     const assistantId = payload?.assistant || payload?.model;
     const assistant = AI_ASSISTANTS[assistantId];
-    const mistral = MISTRAL_ASSISTANTS[assistantId];
+    const cohere = COHERE_ASSISTANTS[assistantId];
     const gemini = GEMINI_MODELS[assistantId];
-    if (!assistant && !mistral && !gemini) {
+    if (!assistant && !cohere && !gemini) {
       return sendJSON(res, 400, { error: "unsupported_assistant" }, FRONTEND_ORIGIN);
     }
 
@@ -226,28 +226,28 @@ async function handleAIChat(req, res) {
       return sendJSON(res, 400, { error: "missing_user_message" }, FRONTEND_ORIGIN);
     }
 
-    if (mistral) {
-      const apiKey = process.env.MISTRAL_API_KEY;
+    if (cohere) {
+      const apiKey = process.env.COHERE_API_KEY;
       if (!apiKey) {
-        console.error("[AUTUMN AI] Mistral API key is missing");
-        return sendJSON(res, 503, { error: "mistral_not_configured" }, FRONTEND_ORIGIN);
+        console.error("[AUTUMN AI] Cohere API key is missing");
+        return sendJSON(res, 503, { error: "cohere_not_configured" }, FRONTEND_ORIGIN);
       }
       if (messages.some(message => typeof message.content !== "string")) {
-        return sendJSON(res, 400, { error: "mistral_text_messages_only" }, FRONTEND_ORIGIN);
+        return sendJSON(res, 400, { error: "cohere_text_messages_only" }, FRONTEND_ORIGIN);
       }
 
-      console.log("[AUTUMN AI] Request:", mistral.name, mistral.model);
+      console.log("[AUTUMN AI] Request:", cohere.name, cohere.model);
       let upstream;
       try {
-        upstream = await fetch("https://api.mistral.ai/v1/chat/completions", {
+        upstream = await fetch("https://api.cohere.com/v2/chat", {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${apiKey}`,
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
-            model: mistral.model,
-            messages: [{ role: "system", content: mistral.system }, ...messages],
+            model: cohere.model,
+            messages: [{ role: "system", content: cohere.system }, ...messages],
             max_tokens: 1200,
             stream: true
           }),
@@ -255,7 +255,7 @@ async function handleAIChat(req, res) {
         });
       } catch (error) {
         return sendJSON(res, 502, {
-          error: "mistral_connection_error",
+          error: "cohere_connection_error",
           details: String(error?.message || error).slice(0, 240)
         }, FRONTEND_ORIGIN);
       }
@@ -263,16 +263,16 @@ async function handleAIChat(req, res) {
       if (!upstream.ok) {
         const failure = await upstream.json().catch(() => ({}));
         const detail = failure?.message || failure?.error?.message ||
-          failure?.error || "Mistral API request failed.";
-        console.error("[AUTUMN AI] Mistral HTTP status:", upstream.status, String(detail).slice(0, 300));
+          failure?.error || "Cohere API request failed.";
+        console.error("[AUTUMN AI] Cohere HTTP status:", upstream.status, String(detail).slice(0, 300));
         return sendJSON(res, 502, {
-          error: "mistral_provider_error",
+          error: "cohere_provider_error",
           provider_status: upstream.status,
           details: String(detail).slice(0, 400)
         }, FRONTEND_ORIGIN);
       }
       if (!upstream.body) {
-        return sendJSON(res, 502, { error: "mistral_stream_unavailable" }, FRONTEND_ORIGIN);
+        return sendJSON(res, 502, { error: "cohere_stream_unavailable" }, FRONTEND_ORIGIN);
       }
 
       res.writeHead(200, {
@@ -287,35 +287,35 @@ async function handleAIChat(req, res) {
 
       const sendStreamEvent = event => {
         if (!res.destroyed && !res.writableEnded) {
-          res.write("data: " + JSON.stringify(event) + "\n\n");
+          res.write("data: " + JSON.stringify(event) + "\\n\\n");
         }
       };
       const reader = upstream.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
       let streamedText = "";
+      let messageEnded = false;
 
       const processBlock = block => {
-        const data = block.split(/\r?\n/)
+        const data = block.split(/\\r?\\n/)
           .filter(line => line.startsWith("data:"))
           .map(line => line.slice(5).trim())
-          .join("\n");
+          .join("\\n");
         if (!data || data === "[DONE]") return;
         let event;
         try { event = JSON.parse(data); } catch { return; }
-        const delta = event?.choices?.[0]?.delta?.content;
-        const text = typeof delta === "string"
-          ? delta
-          : Array.isArray(delta)
-            ? delta.filter(part => typeof part?.text === "string").map(part => part.text).join("")
-            : "";
-        if (text) {
-          streamedText += text;
-          sendStreamEvent({ type: "delta", text });
-        }
-        if (event?.error) {
-          const detail = event.error.message || JSON.stringify(event.error);
-          sendStreamEvent({ type: "error", error: "mistral_stream_error", details: String(detail).slice(0, 300) });
+
+        if (event.type === "content-delta") {
+          const text = event?.delta?.message?.content?.text;
+          if (typeof text === "string" && text) {
+            streamedText += text;
+            sendStreamEvent({ type: "delta", text });
+          }
+        } else if (event.type === "message-end") {
+          messageEnded = true;
+        } else if (event.type === "error") {
+          const detail = event.message || event.error?.message || JSON.stringify(event);
+          sendStreamEvent({ type: "error", error: "cohere_stream_error", details: String(detail).slice(0, 300) });
         }
       };
 
@@ -324,7 +324,7 @@ async function handleAIChat(req, res) {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split(/\r?\n\r?\n/);
+          const blocks = buffer.split(/\\r?\\n\\r?\\n/);
           buffer = blocks.pop() || "";
           for (const block of blocks) processBlock(block);
           if (res.destroyed) {
@@ -335,28 +335,32 @@ async function handleAIChat(req, res) {
         buffer += decoder.decode();
         if (buffer.trim()) processBlock(buffer);
       } catch (error) {
-        console.error("[AUTUMN AI] Mistral stream failed:", error?.message || error);
+        console.error("[AUTUMN AI] Cohere stream failed:", error?.message || error);
         sendStreamEvent({
           type: "error",
-          error: "mistral_stream_failed",
+          error: "cohere_stream_failed",
           details: String(error?.message || error).slice(0, 240)
         });
         if (!res.destroyed && !res.writableEnded) res.end();
         return;
       }
 
-      if (!streamedText.trim()) {
-        sendStreamEvent({ type: "error", error: "empty_ai_response", details: "Mistral returned no text." });
+      if (!streamedText.trim() || !messageEnded) {
+        sendStreamEvent({
+          type: "error",
+          error: "empty_ai_response",
+          details: "Cohere returned an empty or incomplete response."
+        });
       } else {
-        console.log("[AUTUMN AI] Mistral stream completed:", mistral.name);
+        console.log("[AUTUMN AI] Cohere stream completed:", cohere.name);
         sendStreamEvent({
           type: "done",
           text: streamedText,
           model: assistantId,
-          model_id: mistral.model,
+          model_id: cohere.model,
           assistant: assistantId,
-          model_label: "Autumn AP · Mistral",
-          provider: "mistral"
+          model_label: "Autumn AP · Cohere",
+          provider: "cohere"
         });
       }
       if (!res.destroyed && !res.writableEnded) res.end();
@@ -739,8 +743,8 @@ const server = http.createServer((req, res) => {
       status: "online",
       service: "autumn-wisp",
       port: PORT,
-      ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY || process.env.MISTRAL_API_KEY),
-      mistral_configured: Boolean(process.env.MISTRAL_API_KEY),
+      ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY || process.env.COHERE_API_KEY),
+      cohere_configured: Boolean(process.env.COHERE_API_KEY),
       gemini_configured: Boolean(process.env.GEMINI_API_KEY)
     });
 
@@ -940,7 +944,7 @@ server.listen(PORT, "0.0.0.0", () => {
     "Cloudflare Workers AI:",
     process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN ? "CONFIGURED" : "MISSING"
   );
-  console.log("Mistral API:", process.env.MISTRAL_API_KEY ? "CONFIGURED" : "MISSING");
+  console.log("Cohere API:", process.env.COHERE_API_KEY ? "CONFIGURED" : "MISSING");
   console.log("Google Gemini API:", process.env.GEMINI_API_KEY ? "CONFIGURED" : "MISSING");
   console.log("--------------------------------");
 });
