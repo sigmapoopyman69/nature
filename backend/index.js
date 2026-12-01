@@ -1005,8 +1005,9 @@ server.on("clientError", (error, socket) => {
 
 // Wispbyte console command: /notify <heading> <message>
 // Quote a multi-word heading, e.g. /notify "Testing update" The server is restarting.
-if (process.stdin.isTTY) {
-  const consoleInput = createInterface({ input: process.stdin, output: process.stdout });
+if (process.stdin && !process.stdin.destroyed) {
+  const consoleInput = createInterface({ input: process.stdin, output: process.stdout, terminal: false });
+  console.log("[AUTUMN NOTIFY] Console command listener ready.");
   consoleInput.on("line", line => {
     const input = line.trim();
     if (!input.startsWith("/notify")) return;
