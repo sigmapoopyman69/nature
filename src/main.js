@@ -37,7 +37,6 @@ let activeBrowserTabId = null;
 let nextBrowserTabId = 1;
 let HistoryCompatibilityPluginClass = null;
 let UrlMetadataCodecPluginClass = null;
-let MediaActivityPluginClass = null;
 let AutumnShieldPluginClass = null;
 let ScramjetUtilsAPI = null;
 const browserViews = document.getElementById("browserViews");
@@ -457,66 +456,6 @@ async function initializeRuntime() {
     }
 
     UrlMetadataCodecPluginClass = UrlMetadataCodecPlugin;
-
-    // Detect playback in SoundCloud's page and any same-origin player frames.
-    // Media events are supplemented by polling because some players emit events
-    // from nested frames or update playback state without bubbling to the page.
-    class MediaActivityPlugin extends ControllerAPI.ManagedPlugin {
-      constructor() {
-        super("autumn-media-activity", []);
-      }
-
-      install(scramjetFrame) {
-        super.install(scramjetFrame);
-        this.tap(scramjetFrame.hooks.init.pre, context => {
-          if (!context.isTopLevel) return;
-          const pageWindow = context.window;
-          const pageDocument = pageWindow.document;
-          let lastPlaying = null;
-          const scanDocument = (doc, win) => {
-            let playing = false;
-            try {
-              const media = doc.querySelectorAll("audio, video");
-              for (let i = 0; i < media.length; i++) {
-                const item = media[i];
-                if (!item.paused && !item.ended && item.readyState >= 2) {
-                  playing = true;
-                  break;
-                }
-              }
-              if (!playing && win.navigator?.mediaSession?.playbackState === "playing") playing = true;
-              if (!playing) {
-                const frames = win.frames;
-                for (let i = 0; i < frames.length; i++) {
-                  try { if (scanDocument(frames[i].document, frames[i])) { playing = true; break; } } catch {}
-                }
-              }
-            } catch {}
-            return playing;
-          };
-          const report = () => {
-            const playing = scanDocument(pageDocument, pageWindow);
-            if (playing === lastPlaying) return;
-            lastPlaying = playing;
-            try { pageWindow.parent.postMessage({ type: "autumn-music-playback", playing }, "*"); } catch {}
-          };
-          let scanQueued = false;
-          const scheduleReport = () => {
-            if (scanQueued) return;
-            scanQueued = true;
-            pageWindow.setTimeout(() => { scanQueued = false; report(); }, 1000);
-          };
-          for (const eventName of ["play", "playing", "pause", "ended", "emptied"]) {
-            pageDocument.addEventListener(eventName, scheduleReport, true);
-          }
-          // Event-driven updates handle normal playback; a slow fallback catches
-          // players that change state without dispatching standard media events.
-          pageWindow.setInterval(report, 3000);
-          report();
-        });
-      }
-    }
-    MediaActivityPluginClass = MediaActivityPlugin;
 
     // Brave's adblock-rust engine runs as WebAssembly in the parent page.
     // Only browser-tab frames receive this plugin; Autumn's other apps are untouched.
@@ -1544,7 +1483,6 @@ async function openMusicApp() {
         plugins: [
           new HistoryCompatibilityPluginClass(),
           new UrlMetadataCodecPluginClass(),
-          new MediaActivityPluginClass(),
           new ScramjetUtilsAPI.UrlWatcherPlugin(() => {}),
           new ScramjetUtilsAPI.HttpCachePlugin()
         ]
@@ -1563,13 +1501,7 @@ async function openMusicApp() {
   return musicOpenPromise;
 }
 
-window.addEventListener("message", event => {
-  if (event.source !== musicFrameElement.contentWindow) return;
-  if (event.data?.type !== "autumn-music-playback") return;
-  const playing = Boolean(event.data.playing);
-  navMusic.classList.toggle("playing", playing);
-  navMusic.setAttribute("aria-label", playing ? "Music · playing" : "Music");
-});
+
 
 navBrowser.addEventListener("click", () => switchApp("browser"));
 navChat.addEventListener("click", () => switchApp("chat"));
