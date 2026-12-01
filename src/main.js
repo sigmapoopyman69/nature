@@ -1752,6 +1752,11 @@ async function connectChatSocket() {
       if (sameChannel || sameDM) appendChatMessage(m);
     }
     if (data.type === "error") chatAuthStatus.textContent = chatErrorText(new Error(data.error));
+    if (data.type === "banned") {
+      chatDisconnect(); chatState.token = ""; localStorage.removeItem("autumn-chat-token");
+      chatAuthStatus.textContent = "This account has been banned from Autumn Chat.";
+      chatShowAuth("This account has been banned from Autumn Chat.");
+    }
     if (data.type === "timeout") {
       chatState.timeout = { expires_at: data.expiresAt, reason: data.reason };
       chatMessageInput.disabled = true;
@@ -1778,12 +1783,12 @@ function renderChatAdminTools() {
   if (!conversation) return;
   const existing = document.getElementById("chatAdminTools");
   if (existing) existing.remove();
-  if (chatState.user?.role !== "admin") return;
+  if (!["admin", "owner"].includes(chatState.user?.role)) return;
   const panel = document.createElement("form");
   panel.id = "chatAdminTools";
   panel.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 18px;background:rgba(120,75,43,.14);border-bottom:1px solid rgba(231,196,164,.12)";
   const label = document.createElement("strong");
-  label.textContent = "ADMIN · Timeout user";
+  label.textContent = (chatState.user.role === "owner" ? "OWNER" : "ADMIN") + " · Moderation";
   label.style.cssText = "color:#e6b184;font-size:11px";
   const username = document.createElement("input");
   username.placeholder = "Username";
@@ -1805,10 +1810,26 @@ function renderChatAdminTools() {
   submit.type = "submit";
   submit.textContent = "Apply timeout";
   submit.style.cssText = "padding:8px 12px;border:0;border-radius:7px;background:#a9683e;color:#fff0df;cursor:pointer";
+  const ban = document.createElement("button");
+  ban.type = "button";
+  ban.textContent = "Permanently ban";
+  ban.style.cssText = "padding:8px 12px;border:1px solid #9f4141;border-radius:7px;background:#492323;color:#ffe4e4;cursor:pointer";
   const status = document.createElement("span");
   status.style.cssText = "width:100%;font-size:10px;color:#c6a88f";
   status.setAttribute("role","status");
-  panel.append(label,username,minutes,submit,status);
+  panel.append(label,username,minutes,submit,ban,status);
+  ban.addEventListener("click", async () => {
+    const target = username.value.trim();
+    if (!target) { status.textContent = "Enter a username first."; return; }
+    if (!confirm("Permanently disable the account for " + target + "? They will lose access to Autumn Chat.")) return;
+    ban.disabled = true; status.textContent = "Applying permanent ban...";
+    try {
+      const result = await chatRequest("/admin/ban", { method:"POST", body:JSON.stringify({ username:target, reason:"Banned by Autumn moderation" }) });
+      status.textContent = result.username + " has been permanently banned.";
+      username.value = ""; await refreshChatMembers();
+    } catch (error) { status.textContent = chatErrorText(error); }
+    finally { ban.disabled = false; }
+  });
   conversation.insertBefore(panel, conversation.firstChild);
   panel.addEventListener("submit", async event => {
     event.preventDefault();
@@ -2011,8 +2032,12 @@ async function refreshChatMembers(){
   if(!chatState.user)return;
   const data=await chatRequest("/members"),online=document.getElementById("chatOnlineMembers"),offline=document.getElementById("chatOfflineMembers");
   if(!online||!offline)return;online.replaceChildren();offline.replaceChildren();
-  const makeRow=member=>{const row=document.createElement("div");row.className="chat-member-row";const avatar=document.createElement("span");avatar.className="chat-member-avatar";avatar.textContent=member.username.slice(0,1).toUpperCase();avatar.dataset.username=member.username;setChatAvatar(avatar,member.avatarMediaId);const name=document.createElement("span");name.className="chat-member-name";name.textContent=member.username;const dot=document.createElement("i");dot.className="chat-member-dot "+(member.online?"is-online":"");row.append(avatar,name,dot);return row;};
-  const on=data.members.filter(x=>x.online),off=data.members.filter(x=>!x.online);
+  const makeRow=member=>{const row=document.createElement("div");row.className="chat-member-row"+(member.role==="owner"?" is-owner":"");const avatar=document.createElement("span");avatar.className="chat-member-avatar";avatar.textContent=member.username.slice(0,1).toUpperCase();avatar.dataset.username=member.username;setChatAvatar(avatar,member.avatarMediaId);const name=document.createElement("span");name.className="chat-member-name";name.textContent=member.username;const dot=document.createElement("i");dot.className="chat-member-dot "+(member.online?"is-online":"");row.append(avatar,name,dot);return row;};
+  const owner=data.members.filter(x=>x.role==="owner"),regular=data.members.filter(x=>x.role!=="owner");
+  const on=regular.filter(x=>x.online),off=regular.filter(x=>!x.online);
+  const ownerList=document.getElementById("chatOwnerMembers");
+  if(ownerList){ownerList.replaceChildren();owner.forEach(x=>ownerList.append(makeRow(x)));}
+  document.getElementById("chatOwnerHeading").textContent="OWNER — "+owner.length;
   document.getElementById("chatOnlineHeading").textContent="ONLINE — "+on.length;document.getElementById("chatOfflineHeading").textContent="OFFLINE — "+off.length;
   on.forEach(x=>online.append(makeRow(x)));off.forEach(x=>offline.append(makeRow(x)));
 }
