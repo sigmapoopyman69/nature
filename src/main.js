@@ -725,13 +725,8 @@ async function initializeRuntime() {
 
     AutumnShieldPluginClass = AutumnShieldPlugin;
 
-    // Start loading while the secure Wisp ticket/transport is being prepared.
-    // The request hook awaits the same promise if a page starts loading first.
-    if (autumnShieldEnabled) {
-      ensureAutumnShieldEngine().catch(error => {
-        console.warn("[Autumn Shield] Could not initialize; browsing remains available.", error);
-      });
-    }
+    // Autumn Shield initializes on the first proxied request or page init hook.
+    // Avoid parsing the full filter lists during transport startup.
 
     browserStatus.textContent = "requesting a temporary secure ticket...";
     const ticket = await getTemporaryTicket();
