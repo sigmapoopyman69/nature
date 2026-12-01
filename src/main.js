@@ -2406,3 +2406,35 @@ aiForm.addEventListener("submit", async event => {
     aiInput.focus();
   }
 });
+
+ // Server announcements are independent of Chat login, so every open Autumn page can receive them.
+ (() => {
+   if (!("EventSource" in window)) return;
+   const stream = new EventSource(BACKEND_BASE + "/announcements");
+   stream.addEventListener("message", event => {
+     let data;
+     try { data = JSON.parse(event.data); } catch { return; }
+     const host = document.getElementById("autumnNotifications");
+     if (!host || typeof data.title !== "string" || typeof data.message !== "string") return;
+     const card = document.createElement("section");
+     card.className = "autumn-notification";
+     card.setAttribute("role", "status");
+     const heading = document.createElement("strong");
+     heading.textContent = data.title.slice(0, 100);
+     const body = document.createElement("p");
+     body.textContent = data.message.slice(0, 500);
+     const close = document.createElement("button");
+     close.type = "button";
+     close.className = "autumn-notification-close";
+     close.setAttribute("aria-label", "Dismiss notification");
+     close.textContent = "×";
+     close.addEventListener("click", () => card.remove());
+     card.append(heading, body, close);
+     host.append(card);
+     while (host.children.length > 4) host.firstElementChild.remove();
+     window.setTimeout(() => {
+       card.classList.add("is-leaving");
+       window.setTimeout(() => card.remove(), 220);
+     }, 9000);
+   });
+ })();
