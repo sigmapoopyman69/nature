@@ -72,8 +72,8 @@ const GEMINI_MODELS = {
 };
 
 // Wisp configuration
-wisp.options.stream_limit_total = 128;
-wisp.options.stream_limit_per_host = 32;
+wisp.options.stream_limit_total = 512;
+wisp.options.stream_limit_per_host = 128;
 wisp.options.allow_private_ips = false;
 wisp.options.allow_loopback_ips = false;
 wisp.options.allow_direct_ip = false;
