@@ -1024,12 +1024,31 @@ const navChat = document.getElementById("navChat");
 const chatWorkspace = document.getElementById("chatWorkspace");
 const navMusic = document.getElementById("navMusic");
 const navPlaceholder = document.getElementById("navPlaceholder");
+const navGames = document.getElementById("navGames");
 const musicWorkspace = document.getElementById("musicWorkspace");
 const placeholderWorkspace = document.getElementById("placeholderWorkspace");
+const gamesWorkspace = document.getElementById("gamesWorkspace");
+const gamesCatalog = document.getElementById("gamesCatalog");
+const gamesStage = document.getElementById("gamesStage");
+const gamesGrid = document.getElementById("gamesGrid");
+const gamesSearch = document.getElementById("gamesSearch");
+const gamesCount = document.getElementById("gamesCount");
+const gamesTotalCount = document.getElementById("gamesTotalCount");
+const gamesTabHtml5 = document.getElementById("gamesTabHtml5");
+const gamesTabEagler = document.getElementById("gamesTabEagler");
+const gamesPlayingTitle = document.getElementById("gamesPlayingTitle");
+const gamesPlayingMeta = document.getElementById("gamesPlayingMeta");
+const gamesPlayerStatus = document.getElementById("gamesPlayerStatus");
+let gamesFrameElement = document.getElementById("gamesFrame");
 const placeholderFrameElement = document.getElementById("placeholderFrame");
 const musicFrameElement = document.getElementById("musicFrame");
 let musicFrame = null;
 let musicOpenPromise = null;
+let gamesFrame = null;
+let gamesCatalogPromise = null;
+let gamesCatalogItems = [];
+let gamesActiveCategory = "html5";
+let gamesActiveItem = null;
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
 navSettings.addEventListener("click", () => {
@@ -1247,15 +1266,26 @@ function switchApp(app) {
   const isChat = app === "chat";
   const isMusic = app === "music";
   const isPlaceholder = app === "placeholder";
+  const isGames = app === "games";
+  if (!isGames && gamesFrame) stopGamesPlayer();
+
   aiWorkspace.hidden = !isAI;
   chatWorkspace.hidden = !isChat;
   musicWorkspace.hidden = !isMusic;
   placeholderWorkspace.hidden = !isPlaceholder;
-  browserShell.hidden = isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated !== "true";
-  document.querySelector("main").hidden = isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated === "true";
-  document.body.classList.toggle("app-active", isAI || isChat || isMusic || isPlaceholder || browserShell.dataset.hasNavigated === "true");
+  gamesWorkspace.hidden = !isGames;
+  browserShell.hidden = isAI || isChat || isMusic || isPlaceholder || isGames || browserShell.dataset.hasNavigated !== "true";
+  document.querySelector("main").hidden = isAI || isChat || isMusic || isPlaceholder || isGames || browserShell.dataset.hasNavigated === "true";
+  document.body.classList.toggle("app-active", isAI || isChat || isMusic || isPlaceholder || isGames || browserShell.dataset.hasNavigated === "true");
 
-  for (const [button, active] of [[navAI,isAI],[navChat,isChat],[navMusic,isMusic],[navPlaceholder,isPlaceholder],[navBrowser,!isAI && !isChat && !isMusic && !isPlaceholder]]) {
+  for (const [button, active] of [
+    [navAI,isAI],
+    [navChat,isChat],
+    [navMusic,isMusic],
+    [navPlaceholder,isPlaceholder],
+    [navGames,isGames],
+    [navBrowser,!isAI && !isChat && !isMusic && !isPlaceholder && !isGames]
+  ]) {
     button.classList.toggle("active", active);
     button.removeAttribute("aria-current");
     if (active) button.setAttribute("aria-current", "page");
@@ -1266,6 +1296,7 @@ function switchApp(app) {
   if (isChat) openChatApp();
   if (isMusic) openMusicApp();
   if (isPlaceholder) openPlaceholderApp();
+  if (isGames) openGamesApp();
 }
 
 async function openPlaceholderApp() {
@@ -1292,6 +1323,186 @@ async function openPlaceholderApp() {
 }
 
 let placeholderFrame = null;
+
+// -------------------------------------------------------------------------
+// Autumn Games catalog. Game files stay in their source repositories and are
+// launched through Scramjet, Wispbyte and the same Autumn Shield plugin used
+// by regular browser tabs.
+// -------------------------------------------------------------------------
+async function loadGamesCatalog() {
+  if (gamesCatalogItems.length) return gamesCatalogItems;
+  if (!gamesCatalogPromise) {
+    gamesCatalogPromise = (async () => {
+      const response = await fetch(BASE + "games/catalog.json", { cache: "no-store" });
+      if (!response.ok) throw new Error("Game catalog returned HTTP " + response.status);
+      const catalog = await response.json();
+      if (!Array.isArray(catalog.items)) throw new Error("Game catalog format is invalid.");
+      gamesCatalogItems = catalog.items.filter(item =>
+        item &&
+        (item.category === "html5" || item.category === "eaglercraft") &&
+        typeof item.file === "string" &&
+        typeof item.title === "string" &&
+        typeof item.owner === "string" &&
+        typeof item.repo === "string"
+      );
+      gamesTotalCount.textContent = gamesCatalogItems.length + " titles";
+      renderGamesCatalog();
+      return gamesCatalogItems;
+    })().catch(error => {
+      gamesCatalogPromise = null;
+      gamesGrid.replaceChildren();
+      const message = document.createElement("div");
+      message.className = "games-message";
+      message.textContent = "Couldn't load the game catalog · " + (error.message || "network error");
+      gamesGrid.append(message);
+      gamesCount.textContent = "Catalog unavailable";
+      throw error;
+    });
+  }
+  return gamesCatalogPromise;
+}
+
+function formatGameSize(bytes) {
+  const size = Number(bytes) || 0;
+  if (size >= 1024 * 1024) return (size / (1024 * 1024)).toFixed(1) + " MB";
+  if (size >= 1024) return Math.round(size / 1024) + " KB";
+  return size + " B";
+}
+
+function setGamesCategory(category) {
+  gamesActiveCategory = category === "eaglercraft" ? "eaglercraft" : "html5";
+  gamesTabHtml5.classList.toggle("active", gamesActiveCategory === "html5");
+  gamesTabEagler.classList.toggle("active", gamesActiveCategory === "eaglercraft");
+  gamesTabHtml5.setAttribute("aria-selected", String(gamesActiveCategory === "html5"));
+  gamesTabEagler.setAttribute("aria-selected", String(gamesActiveCategory === "eaglercraft"));
+  gamesSearch.value = "";
+  gamesSearch.placeholder = gamesActiveCategory === "eaglercraft" ? "Search Eaglercraft builds…" : "Search games…";
+  try { localStorage.setItem("autumn-games-category", gamesActiveCategory); } catch {}
+  renderGamesCatalog();
+}
+
+function renderGamesCatalog() {
+  if (!gamesGrid) return;
+  gamesGrid.replaceChildren();
+  const query = gamesSearch.value.trim().toLocaleLowerCase();
+  const items = gamesCatalogItems
+    .filter(item => item.category === gamesActiveCategory)
+    .filter(item => !query || item.title.toLocaleLowerCase().includes(query) || item.file.toLocaleLowerCase().includes(query))
+    .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }));
+
+  gamesCount.textContent = items.length + (items.length === 1 ? " title" : " titles");
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "games-message";
+    empty.textContent = query ? "No games match that search." : "No games were found in this collection.";
+    gamesGrid.append(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const card = document.createElement("article");
+    card.className = "game-card";
+
+    const top = document.createElement("div");
+    top.className = "game-card-top";
+    const title = document.createElement("h3");
+    title.textContent = item.title;
+    const type = document.createElement("span");
+    type.className = "game-card-type";
+    type.textContent = item.category === "eaglercraft" ? "EAGLERCRAFT" : "HTML5";
+    top.append(title, type);
+
+    const meta = document.createElement("p");
+    meta.className = "game-card-meta";
+    meta.textContent = formatGameSize(item.size) + " · hosted on GitHub";
+
+    const launch = document.createElement("button");
+    launch.type = "button";
+    launch.className = "game-launch";
+    launch.textContent = "Play ↗";
+    launch.addEventListener("click", () => launchGame(item));
+
+    card.append(top, meta, launch);
+    gamesGrid.append(card);
+  }
+}
+
+function gameSourceUrl(item) {
+  const encodedPath = item.file.split("/").map(part => encodeURIComponent(part)).join("/");
+  return "https://raw.githubusercontent.com/" + item.owner + "/" + item.repo + "/" + item.branch + "/" + encodedPath;
+}
+
+async function openGamesApp() {
+  try {
+    await loadGamesCatalog();
+  } catch (error) {
+    console.warn("[Autumn Games] Catalog load failed:", error);
+  }
+}
+
+async function launchGame(item) {
+  if (!item) return;
+  gamesActiveItem = item;
+  gamesCatalog.hidden = true;
+  gamesStage.hidden = false;
+  const sizeLabel = formatGameSize(item.size);
+  gamesPlayingTitle.textContent = item.title;
+  gamesPlayingMeta.textContent = (item.category === "eaglercraft" ? "Eaglercraft" : "HTML5 game") + " · " + sizeLabel;
+  gamesPlayerStatus.textContent = "Starting secure game session · loading " + sizeLabel + " from GitHub…";
+  try {
+    await initializeRuntime();
+    if (!gamesFrame) {
+      gamesFrame = controller.createFrame(gamesFrameElement, {
+        plugins: [
+          new HistoryCompatibilityPluginClass(),
+          new UrlMetadataCodecPluginClass(),
+          new AutumnShieldPluginClass(),
+          new ScramjetUtilsAPI.UrlWatcherPlugin(() => {}),
+          new ScramjetUtilsAPI.HttpCachePlugin()
+        ]
+      });
+    }
+    gamesPlayerStatus.textContent = "Loading " + item.title + " through Autumn's secure transport…";
+    gamesFrame.go(gameSourceUrl(item));
+  } catch (error) {
+    console.error("[Autumn Games]", error);
+    gamesPlayerStatus.textContent = "Could not launch this game · " + (error.message || "runtime error");
+  }
+}
+
+function stopGamesPlayer() {
+  // Replacing the iframe tears down the old game context so audio and rendering
+  // don't keep running after leaving the game or switching to another app.
+  const replacement = gamesFrameElement.cloneNode(false);
+  gamesFrameElement.replaceWith(replacement);
+  gamesFrameElement = replacement;
+  gamesFrame = null;
+  gamesActiveItem = null;
+  gamesStage.hidden = true;
+  gamesCatalog.hidden = false;
+}
+
+gamesTabHtml5.addEventListener("click", () => setGamesCategory("html5"));
+gamesTabEagler.addEventListener("click", () => setGamesCategory("eaglercraft"));
+gamesSearch.addEventListener("input", renderGamesCatalog);
+document.getElementById("gamesBack").addEventListener("click", stopGamesPlayer);
+document.getElementById("gamesReload").addEventListener("click", () => {
+  if (!gamesFrame || !gamesActiveItem) return;
+  gamesPlayerStatus.textContent = "Reloading " + gamesActiveItem.title + "…";
+  gamesFrame.go(gameSourceUrl(gamesActiveItem));
+});
+document.getElementById("gamesFullscreen").addEventListener("click", async () => {
+  try {
+    if (!document.fullscreenElement) await gamesFrameElement.requestFullscreen();
+    else await document.exitFullscreen();
+  } catch (error) {
+    gamesPlayerStatus.textContent = "Fullscreen unavailable · " + (error.message || "browser blocked the request");
+  }
+});
+try {
+  const savedCategory = localStorage.getItem("autumn-games-category");
+  if (savedCategory) setGamesCategory(savedCategory);
+} catch {}
 
 async function openMusicApp() {
   if (musicFrame) return;
@@ -1335,6 +1546,7 @@ navBrowser.addEventListener("click", () => switchApp("browser"));
 navChat.addEventListener("click", () => switchApp("chat"));
 navMusic.addEventListener("click", () => switchApp("music"));
 navPlaceholder.addEventListener("click", () => switchApp("placeholder"));
+navGames.addEventListener("click", () => switchApp("games"));
 navAI.addEventListener("click", () => switchApp("ai"));
 /* -------------------------------------------------------------------------
    Autumn Chat client. Authentication tokens are stored locally; passwords
