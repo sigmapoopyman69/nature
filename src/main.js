@@ -149,21 +149,41 @@ async function ensureAutumnShieldEngine() {
   if (autumnShieldEngine) return autumnShieldEngine;
   if (!autumnShieldEnginePromise) {
     autumnShieldEnginePromise = (async () => {
-      const [easylistResponse, easyprivacyResponse, wasmModule] = await Promise.all([
+      const [
+        easylistResponse,
+        easyprivacyResponse,
+        ublockFiltersResponse,
+        ublockQuickFixesResponse,
+        wasmModule
+      ] = await Promise.all([
         fetch(BASE + "adblock/easylist.txt", { cache: "force-cache" }),
         fetch(BASE + "adblock/easyprivacy.txt", { cache: "force-cache" }),
+        fetch(BASE + "adblock/ublock-filters.txt", { cache: "force-cache" }),
+        fetch(BASE + "adblock/ublock-quick-fixes.txt", { cache: "no-cache" }),
         import(BASE + "adblock/wasm/autumn_shield_wasm.js")
       ]);
-      if (!easylistResponse.ok || !easyprivacyResponse.ok) {
-        throw new Error("Could not load Autumn Shield filter lists.");
+      if (
+        !easylistResponse.ok ||
+        !easyprivacyResponse.ok ||
+        !ublockFiltersResponse.ok ||
+        !ublockQuickFixesResponse.ok
+      ) {
+        throw new Error("Could not load one or more Autumn Shield filter lists.");
       }
-      const [easylist, easyprivacy] = await Promise.all([
+      const [easylist, easyprivacy, ublockFilters, ublockQuickFixes] = await Promise.all([
         easylistResponse.text(),
-        easyprivacyResponse.text()
+        easyprivacyResponse.text(),
+        ublockFiltersResponse.text(),
+        ublockQuickFixesResponse.text()
       ]);
       await wasmModule.default(BASE + "adblock/wasm/autumn_shield_wasm_bg.wasm");
-      autumnShieldEngine = new wasmModule.BrowserAdblockEngine(easylist, easyprivacy);
-      updateAutumnShieldStatus("On · EasyList + EasyPrivacy loaded.");
+      autumnShieldEngine = new wasmModule.BrowserAdblockEngine(
+        easylist,
+        easyprivacy,
+        ublockFilters,
+        ublockQuickFixes
+      );
+      updateAutumnShieldStatus("On · Brave, EasyList, EasyPrivacy + uBlock quick fixes loaded.");
       console.info("[Autumn Shield] Brave adblock-rust engine ready.");
       return autumnShieldEngine;
     })().catch(error => {
