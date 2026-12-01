@@ -803,9 +803,43 @@
     body.app-active .ai-workspace{background:var(--ui-bg)!important}
     body.app-active .browser-tab-strip{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 
+  
+    /* One-second opening splash; kept independent from app/service-worker startup. */
+    #autumn-loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: #08090a;
+      opacity: 1;
+      visibility: visible;
+      animation: autumn-loading-dismiss 1.25s ease forwards;
+      pointer-events: none;
+    }
+    #autumn-loading-screen img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      max-width: 100vw;
+      max-height: 100vh;
+      object-fit: contain;
+      object-position: center;
+    }
+    @keyframes autumn-loading-dismiss {
+      0%, 80% { opacity: 1; visibility: visible; }
+      99.9% { opacity: 0; visibility: visible; }
+      100% { opacity: 0; visibility: hidden; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #autumn-loading-screen { animation-duration: 1.05s; }
+    }
+
   </style>
 </head>
 <body>
+  <div id="autumn-loading-screen" aria-hidden="true"><img src="./loading.png" alt=""></div>
   <div class="scene" aria-hidden="true">
     <div class="stars"></div><div class="moon"></div>
     <div class="hills"></div>
