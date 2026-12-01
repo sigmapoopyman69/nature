@@ -894,6 +894,9 @@
     }
 
 </style>
+<style>
+.chat-member-row.is-owner .chat-member-name{color:#f05b5b!important;font-weight:800}.chat-members #chatOwnerHeading{color:#f05b5b}
+</style>
 </head>
 <body>
   <div id="autumn-loading-screen" aria-hidden="true"><img src="./loading.png" alt="" decoding="async" fetchpriority="low"></div>
@@ -1110,9 +1113,9 @@
           <div class="chat-messages" id="chatMessages" aria-live="polite"><div class="chat-empty">Welcome to Autumn Chat. Say hello! 🍂</div></div>
           <div class="chat-gif-picker" id="chatGifPicker" hidden><div class="chat-gif-search-row"><input id="chatGifSearch" placeholder="Search GIPHY…" aria-label="Search GIFs"><button type="button" id="chatGifSearchButton">Search</button></div><div class="chat-gif-status" id="chatGifStatus">Search and select a GIF · Powered by GIPHY.</div><div class="chat-gif-results" id="chatGifResults"></div></div>
           <form class="chat-compose" id="chatMessageForm"><input id="chatImageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><button class="chat-tool-button" type="button" id="chatImageButton" title="Send image" aria-label="Send image">＋</button><button class="chat-tool-button" type="button" id="chatGifButton" title="Choose GIF" aria-label="Choose GIF">GIF</button><input id="chatMessageInput" maxlength="1200" autocomplete="off" placeholder="Message #general" aria-label="Write a message"><button type="submit" aria-label="Send message">↑</button></form>
-          <div class="chat-compose-hint">Be kind. Don't share personal information. Messages are visible to everyone in this channel.</div>
+          <div class="chat-compose-hint">Be kind. Don't share personal information. Messages are visible to everyone in this channel. Autumn also logs destination domain names for proxy safety; page contents and passwords are not logged.</div>
         </section>
-        <aside class="chat-members"><div class="chat-members-heading" id="chatOnlineHeading">ONLINE — 0</div><div class="chat-member-list" id="chatOnlineMembers"></div><div class="chat-members-heading" id="chatOfflineHeading">OFFLINE — 0</div><div class="chat-member-list" id="chatOfflineMembers"></div></aside>
+        <aside class="chat-members"><div class="chat-members-heading" id="chatOwnerHeading">OWNER — 0</div><div class="chat-member-list" id="chatOwnerMembers"></div><div class="chat-members-heading" id="chatOnlineHeading">ONLINE — 0</div><div class="chat-member-list" id="chatOnlineMembers"></div><div class="chat-members-heading" id="chatOfflineHeading">OFFLINE — 0</div><div class="chat-member-list" id="chatOfflineMembers"></div></aside>
       </div>
     </div>
   </section>
