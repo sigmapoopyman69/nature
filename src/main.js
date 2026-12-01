@@ -1430,7 +1430,7 @@ function renderGamesCatalog() {
 
 function gameSourceUrl(item) {
   const encodedPath = item.file.split("/").map(part => encodeURIComponent(part)).join("/");
-  return "https://raw.githubusercontent.com/" + item.owner + "/" + item.repo + "/" + item.branch + "/" + encodedPath;
+  return "https://rawcdn.githack.com/" + item.owner + "/" + item.repo + "/" + item.revision + "/" + encodedPath;
 }
 
 async function openGamesApp() {
