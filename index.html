@@ -27,7 +27,9 @@
     .leaf{position:absolute;top:-8%;width:10px;height:15px;border-radius:90% 0 90% 0;background:#b96a35;opacity:.7;transform:rotate(35deg);animation:drift linear infinite;filter:drop-shadow(0 2px 4px #100b08)}
     .leaf:nth-child(1){left:12%;animation-duration:17s;animation-delay:-9s}.leaf:nth-child(2){left:25%;animation-duration:21s;animation-delay:-4s;transform:scale(.7) rotate(65deg)}.leaf:nth-child(3){left:43%;animation-duration:19s;animation-delay:-13s;background:#d18a45}.leaf:nth-child(4){left:61%;animation-duration:23s;animation-delay:-7s;transform:scale(.8) rotate(80deg)}.leaf:nth-child(5){left:76%;animation-duration:18s;animation-delay:-11s;background:#9c4d2c}.leaf:nth-child(6){left:91%;animation-duration:22s;animation-delay:-3s;transform:scale(.65) rotate(15deg)}
     @keyframes drift{0%{translate:0 -5vh;rotate:0deg}50%{translate:45px 55vh;rotate:180deg}100%{translate:-15px 112vh;rotate:360deg}}
-    .grain{position:absolute;inset:0;opacity:.08;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E")}
+    .grain{position:absolute;inset:0;opacity:.035;pointer-events:none;background-image:radial-gradient(rgba(255,235,213,.32) .5px,transparent .7px);background-size:5px 5px;contain:strict}
+     .leaf{filter:none;will-change:transform}
+     .tree-line{filter:none;-webkit-mask-image:none;mask-image:none}
     .topbar{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:28px 4.5vw}
     .brand{display:flex;align-items:center;gap:11px;color:#f2e6d9;text-decoration:none;font-size:13px;letter-spacing:.19em;text-transform:uppercase;font-weight:700}
     .brand-mark{width:29px;height:29px;display:grid;place-items:center;border:1px solid rgba(235,161,99,.45);border-radius:50%;color:#e9a05e;font-size:16px}
