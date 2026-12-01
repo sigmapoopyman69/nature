@@ -3014,12 +3014,41 @@
       "title": "v1.0.7 WASM 1",
       "size": 41548030,
       "revision": "21a81c295267a413d4651846e42e79c64acf695a"
+    },
+    {
+      "id": "html5:1v1_lol.html",
+      "category": "html5",
+      "owner": "sslightly",
+      "repo": "Html5-games",
+      "branch": "main",
+      "file": "1v1_lol.html",
+      "title": "1v1 lol",
+      "size": 2521,
+      "revision": "76340116318a30bba9f35fafb3d7afcc09e50690"
+    },
+    {
+      "id": "html5:pixel_gun_survival.html",
+      "category": "html5",
+      "owner": "sslightly",
+      "repo": "Html5-games",
+      "branch": "main",
+      "file": "pixel_gun_survival.html",
+      "title": "pixel gun survival",
+      "size": 3741,
+      "revision": "76340116318a30bba9f35fafb3d7afcc09e50690"
+    },
+    {
+      "id": "html5:stickman_and_guns.html",
+      "category": "html5",
+      "owner": "sslightly",
+      "repo": "Html5-games",
+      "branch": "main",
+      "file": "stickman_and_guns.html",
+      "title": "stickman and guns",
+      "size": 4931,
+      "revision": "76340116318a30bba9f35fafb3d7afcc09e50690"
     }
   ],
   "unavailableCollections": [],
-  "excludedHtml5Files": [
-    "1v1_lol.html",
-    "pixel_gun_survival.html",
-    "stickman_and_guns.html"
-  ]
+  "excludedHtml5Files": []
 }
