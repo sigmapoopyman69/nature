@@ -25,6 +25,7 @@ import { server as wisp, ServerConnection } from "@mercuryworkshop/wisp-js/serve
 import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { createChatService } from "./chat.js";
+import { createInterface } from "node:readline";
 
 // Wispbyte normally supplies SERVER_PORT or PORT.
 // 14497 is the port previously configured for this Autumn server.
@@ -742,6 +743,17 @@ async function handleAIDiagnostic(req, res) {
   }, FRONTEND_ORIGIN);
 }
 
+// Server announcements are delivered to connected Autumn pages with a lightweight SSE stream.
+const announcementClients = new Set();
+function broadcastAnnouncement(title, message) {
+  const payload = "data: " + JSON.stringify({ title, message, at: Date.now() }) + "\\n\\n";
+  for (const client of announcementClients) {
+    if (client.destroyed || client.writableEnded) announcementClients.delete(client);
+    else client.write(payload);
+  }
+  console.log("[AUTUMN NOTIFY] Sent:", title);
+}
+
 // HTTP server
 const server = http.createServer((req, res) => {
   const origin = req.headers.origin;
@@ -769,6 +781,22 @@ const server = http.createServer((req, res) => {
       res.statusCode
     );
   });
+
+  // Server-wide announcement stream. Only the Autumn frontend origin may subscribe.
+  if (url.pathname === "/announcements" && req.method === "GET") {
+    if (origin !== FRONTEND_ORIGIN) return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
+      "Vary": "Origin"
+    });
+    res.write(": autumn announcements connected\\n\\n");
+    announcementClients.add(res);
+    req.on("close", () => announcementClients.delete(res));
+    return;
+  }
 
   // Chat routes are isolated from Wisp and AI request handling.
   if (url.pathname.startsWith("/chat/")) {
@@ -974,6 +1002,31 @@ server.on("clientError", (error, socket) => {
     socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
   }
 });
+
+// Wispbyte console command: /notify <heading> <message>
+// Quote a multi-word heading, e.g. /notify "Testing update" The server is restarting.
+if (process.stdin.isTTY) {
+  const consoleInput = createInterface({ input: process.stdin, output: process.stdout });
+  consoleInput.on("line", line => {
+    const input = line.trim();
+    if (!input.startsWith("/notify")) return;
+    const args = input.slice(7).trim();
+    let title = "", message = "";
+    const quoted = args.match(/^"([^"]+)"\\s+([\\s\\S]+)$/);
+    if (quoted) [, title, message] = quoted;
+    else {
+      const split = args.match(/^(\\S+)\\s+([\\s\\S]+)$/);
+      if (split) [, title, message] = split;
+    }
+    title = String(title || "").trim().slice(0, 100);
+    message = String(message || "").trim().slice(0, 500);
+    if (!title || !message) {
+      console.log('Usage: /notify <heading> <message>  |  /notify "multi-word heading" <message>');
+      return;
+    }
+    broadcastAnnouncement(title, message);
+  });
+}
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
