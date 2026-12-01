@@ -13,24 +13,31 @@ pub struct BrowserAdblockEngine {
 #[wasm_bindgen]
 impl BrowserAdblockEngine {
     #[wasm_bindgen(constructor)]
-    pub fn new(easylist: &str, easyprivacy: &str) -> Result<BrowserAdblockEngine, JsValue> {
-        if easylist.trim().is_empty() && easyprivacy.trim().is_empty() {
+    pub fn new(
+        easylist: &str,
+        easyprivacy: &str,
+        ublock_filters: &str,
+        ublock_quick_fixes: &str,
+    ) -> Result<BrowserAdblockEngine, JsValue> {
+        if [easylist, easyprivacy, ublock_filters, ublock_quick_fixes]
+            .iter()
+            .all(|list| list.trim().is_empty())
+        {
             return Err(JsValue::from_str("Autumn Shield received empty filter lists."));
         }
 
-        // Keep both network and cosmetic rules. Cosmetic rules are what let
-        // the browser hide ad containers and many full-page/interstitial overlays.
+        // Use both network and cosmetic rules. The uBlock Origin lists add
+        // site-specific fixes that are updated separately from EasyList.
         let options = ParseOptions {
             rule_types: RuleTypes::All,
             ..ParseOptions::default()
         };
 
         let mut filters = FilterSet::new(false);
-        if !easylist.trim().is_empty() {
-            filters.add_filter_list(easylist.to_owned(), options);
-        }
-        if !easyprivacy.trim().is_empty() {
-            filters.add_filter_list(easyprivacy.to_owned(), options);
+        for list in [easylist, easyprivacy, ublock_filters, ublock_quick_fixes] {
+            if !list.trim().is_empty() {
+                filters.add_filter_list(list.to_owned(), options);
+            }
         }
 
         Ok(BrowserAdblockEngine {
