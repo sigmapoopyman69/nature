@@ -1049,6 +1049,7 @@ let gamesCatalogPromise = null;
 let gamesCatalogItems = [];
 let gamesActiveCategory = "html5";
 let gamesActiveItem = null;
+let gamesLaunchSequence = 0;
 const navAI = document.getElementById("navAI");
 const navSettings = document.getElementById("navSettings");
 navSettings.addEventListener("click", () => {
@@ -1267,7 +1268,7 @@ function switchApp(app) {
   const isMusic = app === "music";
   const isPlaceholder = app === "placeholder";
   const isGames = app === "games";
-  if (!isGames && gamesFrame) stopGamesPlayer();
+  if (!isGames && (!gamesStage.hidden || gamesFrame)) stopGamesPlayer();
 
   aiWorkspace.hidden = !isAI;
   chatWorkspace.hidden = !isChat;
@@ -1442,6 +1443,7 @@ async function openGamesApp() {
 
 async function launchGame(item) {
   if (!item) return;
+  const launchSequence = ++gamesLaunchSequence;
   gamesActiveItem = item;
   gamesCatalog.hidden = true;
   gamesStage.hidden = false;
@@ -1451,6 +1453,7 @@ async function launchGame(item) {
   gamesPlayerStatus.textContent = "Starting secure game session · loading " + sizeLabel + " from GitHub…";
   try {
     await initializeRuntime();
+    if (launchSequence !== gamesLaunchSequence || gamesWorkspace.hidden) return;
     if (!gamesFrame) {
       gamesFrame = controller.createFrame(gamesFrameElement, {
         plugins: [
@@ -1471,6 +1474,7 @@ async function launchGame(item) {
 }
 
 function stopGamesPlayer() {
+  gamesLaunchSequence++;
   // Replacing the iframe tears down the old game context so audio and rendering
   // don't keep running after leaving the game or switching to another app.
   const replacement = gamesFrameElement.cloneNode(false);
