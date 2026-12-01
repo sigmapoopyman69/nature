@@ -334,14 +334,32 @@ function waitForServiceWorkerControl(registration) {
 }
 
 async function getTemporaryTicket() {
-  const response = await fetch(TICKET_URL, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(15000) });
-  const body = await response.text();
-  if (!response.ok) throw new Error("ticket request failed (HTTP " + response.status + "): " + body.slice(0, 160));
-  let data;
-  try { data = JSON.parse(body); }
-  catch { throw new Error("ticket endpoint returned invalid JSON."); }
-  if (!data.ticket) throw new Error("ticket endpoint did not issue a ticket.");
-  return data.ticket;
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch(TICKET_URL, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(15000) });
+      const body = await response.text();
+      if (!response.ok) {
+        const error = new Error("ticket request failed (HTTP " + response.status + "): " + body.slice(0, 160));
+        error.retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+        const retryAfter = Number(response.headers.get("Retry-After"));
+        if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfter = Math.min(5000, retryAfter * 1000);
+        throw error;
+      }
+      let data;
+      try { data = JSON.parse(body); }
+      catch { const error = new Error("ticket endpoint returned invalid JSON."); error.retryable = false; throw error; }
+      if (!data.ticket) { const error = new Error("ticket endpoint did not issue a ticket."); error.retryable = false; throw error; }
+      return data.ticket;
+    } catch (error) {
+      lastError = error;
+      if (error.retryable === false || attempt === 2) throw error;
+      const wait = error.retryAfter || 500 * (attempt + 1);
+      browserStatus.textContent = "ticket request failed; retrying (" + (attempt + 2) + "/3)...";
+      await new Promise(resolve => setTimeout(resolve, wait));
+    }
+  }
+  throw lastError || new Error("Could not obtain a temporary ticket.");
 }
 
 async function initializeRuntime() {
