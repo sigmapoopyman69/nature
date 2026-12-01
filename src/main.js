@@ -457,16 +457,6 @@ async function initializeRuntime() {
 
     UrlMetadataCodecPluginClass = UrlMetadataCodecPlugin;
 
-    // Reuse request classifications and filter decisions across repeated requests.
-    const AUTUMN_SHIELD_TYPES = {
-      document: "document", iframe: "sub_frame", frame: "sub_frame", image: "image",
-      script: "script", style: "stylesheet", font: "font", audio: "media", video: "media",
-      track: "media", fetch: "xmlhttprequest", beacon: "beacon", ping: "ping",
-      object: "object_subrequest", embed: "object_subrequest", worker: "script",
-      sharedworker: "script", serviceworker: "script"
-    };
-    const autumnShieldDecisionCache = new Map();
-
     // Brave's adblock-rust engine runs as WebAssembly in the parent page.
     // Only browser-tab frames receive this plugin; Autumn's other apps are untouched.
     class AutumnShieldPlugin extends ControllerAPI.ManagedPlugin {
@@ -529,29 +519,38 @@ async function initializeRuntime() {
                   statusText: "OK"
                 };
                 autumnShieldBlockedCount += 1;
-                if (autumnShieldBlockedCount === 1 || autumnShieldBlockedCount % 50 === 0) {
-                  updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked; " + autumnShieldYouTubeCleanups + " YouTube ad responses cleaned.");
-                }
+                updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked; " + autumnShieldYouTubeCleanups + " YouTube ad responses cleaned.");
                 return;
               }
             }
 
-            const requestType = AUTUMN_SHIELD_TYPES[destinationName] ||
+            const typeMap = {
+              document: "document",
+              iframe: "sub_frame",
+              frame: "sub_frame",
+              image: "image",
+              script: "script",
+              style: "stylesheet",
+              font: "font",
+              audio: "media",
+              video: "media",
+              track: "media",
+              fetch: "xmlhttprequest",
+              beacon: "beacon",
+              ping: "ping",
+              object: "object_subrequest",
+              embed: "object_subrequest",
+              worker: "script",
+              sharedworker: "script",
+              serviceworker: "script"
+            };
+            const requestType = typeMap[destinationName] ||
               (destinationName === "" || destinationName === "empty" ? "xmlhttprequest" : "other");
-            const engine = autumnShieldEngine || await ensureAutumnShieldEngine();
+            const engine = await ensureAutumnShieldEngine();
             if (!engine || !autumnShieldEnabled) return;
 
             const method = context.request.method || "GET";
-            const cacheKey = method + "\n" + requestType + "\n" + sourceUrl + "\n" + targetUrl;
-            let shouldBlock = autumnShieldDecisionCache.get(cacheKey);
-            if (shouldBlock === undefined) {
-              shouldBlock = engine.check(targetUrl, sourceUrl, requestType, method);
-              if (autumnShieldDecisionCache.size >= 2048) {
-                autumnShieldDecisionCache.delete(autumnShieldDecisionCache.keys().next().value);
-              }
-              autumnShieldDecisionCache.set(cacheKey, shouldBlock);
-            }
-            if (!shouldBlock) return;
+            if (!engine.check(targetUrl, sourceUrl, requestType, method)) return;
 
             // Scramjet's intercept hook accepts a complete synthetic response.
             // Reuse its own Headers class so the regular response pipeline remains compatible.
@@ -567,9 +566,7 @@ async function initializeRuntime() {
               statusText: "OK"
             };
             autumnShieldBlockedCount += 1;
-            if (autumnShieldBlockedCount === 1 || autumnShieldBlockedCount % 50 === 0) {
-              updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked this session.");
-            }
+            updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked this session.");
           } catch (error) {
             // Fail open: a filter or WebAssembly error must never break a website.
             console.warn("[Autumn Shield] Request check failed; allowing request.", error);
@@ -670,9 +667,7 @@ async function initializeRuntime() {
             try { response.headers.delete("content-encoding"); } catch {}
             response.headers.set("content-type", "application/json; charset=utf-8");
             autumnShieldYouTubeCleanups += 1;
-            if (autumnShieldYouTubeCleanups === 1 || autumnShieldYouTubeCleanups % 10 === 0) {
-              updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked; " + autumnShieldYouTubeCleanups + " YouTube ad responses cleaned.");
-            }
+            updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked; " + autumnShieldYouTubeCleanups + " YouTube ad responses cleaned.");
           } catch (error) {
             // Fail open: malformed or unsupported responses are not modified.
             console.warn("[Autumn Shield] YouTube response filter failed open:", error);
@@ -685,7 +680,7 @@ async function initializeRuntime() {
         this.tap(scramjetFrame.hooks.init.pre, async context => {
           if (!autumnShieldEnabled) return;
           try {
-            const engine = autumnShieldEngine || await ensureAutumnShieldEngine();
+            const engine = await ensureAutumnShieldEngine();
             if (!engine || !autumnShieldEnabled) return;
             const pageWindow = context.window;
             const pageDocument = pageWindow.document;
@@ -730,8 +725,13 @@ async function initializeRuntime() {
 
     AutumnShieldPluginClass = AutumnShieldPlugin;
 
-    // Autumn Shield initializes on the first proxied request or page init hook.
-    // Avoid parsing the full filter lists during transport startup.
+    // Start loading while the secure Wisp ticket/transport is being prepared.
+    // The request hook awaits the same promise if a page starts loading first.
+    if (autumnShieldEnabled) {
+      ensureAutumnShieldEngine().catch(error => {
+        console.warn("[Autumn Shield] Could not initialize; browsing remains available.", error);
+      });
+    }
 
     browserStatus.textContent = "requesting a temporary secure ticket...";
     const ticket = await getTemporaryTicket();
