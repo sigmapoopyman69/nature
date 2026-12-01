@@ -834,7 +834,62 @@
       #autumn-loading-screen { animation-duration: 2s; }
     }
 
-  </style>
+      /* Autumn Games: local catalog UI with the same proxied frame pipeline as Browser. */
+    .games-workspace{position:fixed;z-index:27;inset:0 0 0 76px;display:flex;min-width:0;min-height:0;overflow:hidden;background:var(--ui-bg,#171311);color:var(--ui-text,#f6eee4)}
+    .games-workspace[hidden],.games-catalog[hidden],.games-stage[hidden]{display:none!important}
+    .games-catalog{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;padding:30px clamp(18px,3vw,42px) 20px;gap:17px}
+    .games-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px}
+    .games-heading-copy{min-width:0}
+    .games-eyebrow{margin:0 0 6px;color:var(--ui-accent,#e5a16b);font-size:10px;font-weight:800;letter-spacing:.18em}
+    .games-heading h1{margin:0;font-size:clamp(26px,3vw,36px);font-weight:750;letter-spacing:-.045em;color:var(--ui-text,#f6eee4)}
+    .games-subtitle{margin:6px 0 0;color:var(--ui-muted,#bca998);font-size:12px;line-height:1.5}
+    .games-count-pill{flex:none;border:1px solid var(--ui-border,rgba(255,235,213,.14));border-radius:999px;padding:8px 12px;color:var(--ui-muted,#c1afa0);background:var(--ui-panel,rgba(32,26,22,.72));font-size:10px}
+    .games-tab-row{display:flex;gap:8px;border-bottom:1px solid var(--ui-border,rgba(255,235,213,.12));padding-bottom:10px}
+    .games-tab{display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:10px;background:transparent;padding:10px 15px;color:var(--ui-muted,#bca998);font-size:12px;font-weight:700;cursor:pointer}
+    .games-tab:hover{background:var(--ui-soft,rgba(190,111,62,.1));color:var(--ui-text,#f6eee4)}
+    .games-tab.active{background:var(--ui-soft,rgba(190,111,62,.17));border-color:var(--ui-border,rgba(231,153,91,.25));color:var(--ui-accent,#f5c18e)}
+    .games-tab-icon{font-size:15px}
+    .games-tools{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .games-search{display:flex;align-items:center;gap:9px;width:min(440px,100%);border:1px solid var(--ui-border,rgba(255,235,213,.16));border-radius:11px;background:var(--ui-input,#171311);padding:0 12px;color:var(--ui-muted,#bca998)}
+    .games-search:focus-within{border-color:var(--ui-accent,#d18a55)}
+    .games-search svg{width:17px;height:17px;flex:none}
+    .games-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--ui-text,#fff1e4);padding:11px 0;font-size:12px}
+    .games-search input::placeholder{color:var(--ui-muted,#bca998)}
+    .games-count{flex:none;color:var(--ui-muted,#bca998);font-size:10px}
+    .games-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-content:start;gap:11px;min-height:0;flex:1;overflow:auto;padding:2px 5px 12px 1px}
+    .game-card{display:flex;min-width:0;min-height:116px;flex-direction:column;gap:9px;border:1px solid var(--ui-border,rgba(255,235,213,.12));border-radius:13px;background:var(--ui-panel,rgba(32,26,22,.72));padding:13px;transition:border-color .15s,transform .15s,background .15s}
+    .game-card:hover{border-color:var(--ui-accent,#c98451);background:var(--ui-panel-2,#261e19);transform:translateY(-1px)}
+    .game-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:9px}
+    .game-card h3{margin:0;color:var(--ui-text,#f6eee4);font-size:12px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+    .game-card-type{flex:none;border:1px solid var(--ui-border,rgba(255,235,213,.12));border-radius:6px;padding:3px 5px;color:var(--ui-muted,#bca998);font-size:8px;white-space:nowrap}
+    .game-card-meta{margin:auto 0 0;color:var(--ui-muted,#bca998);font-size:10px}
+    .game-launch{width:100%;border:1px solid var(--ui-border,rgba(231,153,91,.28));border-radius:8px;background:var(--ui-soft,rgba(190,111,62,.14));color:var(--ui-accent,#f5c18e);padding:8px 10px;font-size:10px;font-weight:800;cursor:pointer}
+    .game-launch:hover{background:var(--ui-accent-strong,#d68b54);color:var(--ui-bg,#171311)}
+    .games-message{grid-column:1/-1;padding:28px 12px;color:var(--ui-muted,#bca998);font-size:12px;text-align:center}
+    .games-source-note{margin:0;color:var(--ui-muted,#bca998);font-size:9px;line-height:1.5}
+    .games-stage{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;background:#090909}
+    .games-player-toolbar{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 13px;background:var(--ui-panel,#1c1815);border-bottom:1px solid var(--ui-border,rgba(255,235,213,.12));color:var(--ui-text,#f6eee4)}
+    .games-toolbar-button{flex:none;border:1px solid var(--ui-border,rgba(255,235,213,.16));border-radius:8px;background:var(--ui-panel-2,#261e19);color:var(--ui-text,#f6eee4);padding:8px 10px;font-size:11px;cursor:pointer}
+    .games-toolbar-button:hover{border-color:var(--ui-accent,#d18a55);color:var(--ui-accent,#f5c18e)}
+    .games-playing-title{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}
+    .games-playing-title strong{overflow:hidden;color:var(--ui-text,#f6eee4);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+    .games-playing-title span{color:var(--ui-muted,#bca998);font-size:9px}
+    .games-player-actions{display:flex;gap:6px}
+    .games-player-status{flex:none;margin:0;padding:5px 12px;background:#111;color:#bca998;font-size:10px}
+    #gamesFrame{display:block;flex:1;width:100%;height:100%;min-height:0;border:0;background:#000}
+    @media(max-width:600px){
+      .games-workspace{left:54px}
+      .games-catalog{padding:20px 12px 14px;gap:13px}
+      .games-heading{align-items:flex-start}
+      .games-subtitle{max-width:260px;font-size:11px}
+      .games-count-pill{font-size:9px;padding:7px 9px}
+      .games-grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px}
+      .game-card{padding:10px;min-height:108px}
+      .games-player-toolbar{gap:7px;padding:7px}
+      .games-toolbar-button{padding:8px;font-size:10px}
+    }
+
+</style>
 </head>
 <body>
   <div id="autumn-loading-screen" aria-hidden="true"><img src="./loading.png" alt=""></div>
@@ -864,6 +919,7 @@
     <button class="side-tab" id="navAI" type="button"><span class="nav-icon">✳</span><span>AI</span></button>
     <button class="side-tab" id="navChat" type="button"><span class="nav-icon" aria-hidden="true">☷</span><span>Chat</span></button>
     <button class="side-tab" id="navMusic" type="button"><span class="nav-icon" aria-hidden="true">♫</span><span>Music</span></button>
+    <button class="side-tab" id="navGames" type="button"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10a4 4 0 0 1 3.8 3l1 4.2a2.4 2.4 0 0 1-4 2.2l-2.2-2H8.4l-2.2 2a2.4 2.4 0 0 1-4-2.2l1-4.2A4 4 0 0 1 7 8Z"/><path d="M8 11v4m-2-2h4m6-1h.01M18 14h.01"/></svg></span><span>Games</span></button>
     <button class="side-tab" id="navPlaceholder" type="button" aria-label="Placeholder"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.2a1 1 0 0 1 0 1.8l-9.1 5.2a1 1 0 0 1-1.6-.9V5.8Z" fill="currentColor"/></svg></span><span>Movies</span></button>
     <div class="side-spacer"></div>
     <button class="side-tab" id="navSettings" type="button"><span class="nav-icon">⚙</span><span>Settings</span></button>
@@ -952,6 +1008,57 @@
   <!-- Placeholder lazy app: configure PLACEHOLDER_URL in src/main.js. -->
   <section class="music-workspace placeholder-workspace" id="placeholderWorkspace" hidden aria-label="Placeholder app">
     <iframe id="placeholderFrame" title="Placeholder embedded page" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  </section>
+
+  <section class="games-workspace" id="gamesWorkspace" hidden aria-label="Autumn Games">
+    <div class="games-catalog" id="gamesCatalog">
+      <header class="games-heading">
+        <div class="games-heading-copy">
+          <p class="games-eyebrow">AUTUMN ARCADE</p>
+          <h1>Games</h1>
+          <p class="games-subtitle">A collection of browser games and Eaglercraft builds, all in one place.</p>
+        </div>
+        <div class="games-count-pill" id="gamesTotalCount">Loading catalog…</div>
+      </header>
+
+      <div class="games-tab-row" role="tablist" aria-label="Game collections">
+        <button class="games-tab active" id="gamesTabHtml5" type="button" role="tab" aria-selected="true" data-games-category="html5">
+          <span class="games-tab-icon">▦</span> Games
+        </button>
+        <button class="games-tab" id="gamesTabEagler" type="button" role="tab" aria-selected="false" data-games-category="eaglercraft">
+          <span class="games-tab-icon">⛏</span> Eaglercraft
+        </button>
+      </div>
+
+      <div class="games-tools">
+        <label class="games-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+          <input id="gamesSearch" type="search" autocomplete="off" placeholder="Search games…" aria-label="Search games">
+        </label>
+        <span id="gamesCount" class="games-count">Loading titles…</span>
+      </div>
+
+      <div class="games-grid" id="gamesGrid" aria-live="polite">
+        <div class="games-message">Loading the game catalog…</div>
+      </div>
+      <p class="games-source-note">Games are loaded from their original public GitHub repositories when launched. Large Eaglercraft builds may take longer to start.</p>
+    </div>
+
+    <div class="games-stage" id="gamesStage" hidden>
+      <div class="games-player-toolbar">
+        <button class="games-toolbar-button" id="gamesBack" type="button">← <span>All games</span></button>
+        <div class="games-playing-title">
+          <strong id="gamesPlayingTitle">Game</strong>
+          <span id="gamesPlayingMeta">Starting…</span>
+        </div>
+        <div class="games-player-actions">
+          <button class="games-toolbar-button" id="gamesReload" type="button" title="Reload game">↻</button>
+          <button class="games-toolbar-button" id="gamesFullscreen" type="button" title="Fullscreen">⛶</button>
+        </div>
+      </div>
+      <p class="games-player-status" id="gamesPlayerStatus" role="status">Preparing game…</p>
+      <iframe id="gamesFrame" title="Autumn game player" allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; encrypted-media; accelerometer; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
   </section>
 
   <section class="chat-workspace" id="chatWorkspace" hidden aria-label="Autumn Chat">
