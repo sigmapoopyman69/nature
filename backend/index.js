@@ -23,6 +23,7 @@ console.log("[AUTUMN ENV] Variable names found:", loadedEnvKeys.length
   : "none");
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import http from "node:http";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { randomBytes } from "node:crypto";
 import { createChatService } from "./chat.js";
 import { createInterface } from "node:readline";
@@ -34,6 +35,8 @@ const PORT = Number(
 );
 
 const FRONTEND_ORIGIN = "https://sigmapoopyman69.github.io";
+const eventLoopDelay = monitorEventLoopDelay({ resolution: 50 });
+eventLoopDelay.enable();
 
 const TICKET_LIFETIME = 30_000;
 const RATE_WINDOW = 60_000;
@@ -821,10 +824,20 @@ const server = http.createServer((req, res) => {
     (url.pathname === "/health" || url.pathname === "/health/") &&
     (req.method === "GET" || req.method === "HEAD")
   ) {
+    const memory = process.memoryUsage();
     const body = JSON.stringify({
       status: "online",
       service: "autumn-wisp",
       port: PORT,
+      uptime_seconds: Math.round(process.uptime()),
+      memory_mb: {
+        rss: Math.round(memory.rss / 1048576),
+        heap_used: Math.round(memory.heapUsed / 1048576),
+        external: Math.round(memory.external / 1048576)
+      },
+      event_loop_delay_ms: Number.isFinite(eventLoopDelay.mean)
+        ? Number((eventLoopDelay.mean / 1e6).toFixed(1))
+        : 0,
       ai_configured: Boolean((process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) || process.env.GEMINI_API_KEY || process.env.COHERE_API_KEY || process.env.OPENROUTER_API_KEY),
       cohere_configured: Boolean(process.env.COHERE_API_KEY),
       gemini_configured: Boolean(process.env.GEMINI_API_KEY),
