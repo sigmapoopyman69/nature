@@ -623,7 +623,17 @@ async function initializeRuntime() {
             const isYouTubeHost = host === "youtube.com" ||
               host.endsWith(".youtube.com") ||
               host === "youtubei.googleapis.com";
-            const isPlayerApi = /^\\/youtubei\\/v1\\/(player|next|browse|reel_watch_sequence|get_watch|resolve_url)(?:\\/|$)/.test(target.pathname);
+            const playerApiPaths = [
+              "/youtubei/v1/player",
+              "/youtubei/v1/next",
+              "/youtubei/v1/browse",
+              "/youtubei/v1/reel_watch_sequence",
+              "/youtubei/v1/get_watch",
+              "/youtubei/v1/resolve_url"
+            ];
+            const isPlayerApi = playerApiPaths.some(path =>
+              target.pathname === path || target.pathname.startsWith(path + "/")
+            );
             if (!isYouTubeHost || !isPlayerApi) return;
 
             const response = props.response;
