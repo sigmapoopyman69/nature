@@ -76,7 +76,7 @@ const GEMINI_MODELS = {
 const originalCreateStream = ServerConnection.prototype.create_stream;
 ServerConnection.prototype.create_stream = function(streamId, type, hostname, port) {
   const safeHost = String(hostname || "unknown").replace(/[^a-zA-Z0-9.:[\]-]/g, "").slice(0, 253);
-  console.log("[AUTUMN ACTIVITY]", new Date().toISOString(), "connection=" + this.conn_id, "destination=" + safeHost + ":" + Number(port), "protocol=" + (type === 1 ? "TCP" : "UDP"));
+  console.log("[AUTUMN ACTIVITY]", new Date().toISOString(), "connection=" + this.conn_id, "destination=" + safeHost + ":" + Number(port), "stream_type=" + String(type));
   return originalCreateStream.call(this, streamId, type, hostname, port);
 };
 
