@@ -123,6 +123,7 @@ let autumnShieldEnabled = savedAutumnShieldEnabled;
 let autumnShieldEngine = null;
 let autumnShieldEnginePromise = null;
 let autumnShieldBlockedCount = 0;
+let autumnShieldYouTubeCleanups = 0;
 
 function updateAutumnShieldStatus(message) {
   if (autumnShieldStatus) autumnShieldStatus.textContent = message;
@@ -526,6 +527,39 @@ async function initializeRuntime() {
             const destination = context.parsed.destination || context.request.rawDestination || "";
             const destinationName = String(destination).toLowerCase();
             if (isGoogleVideo && ["audio", "video", "media"].includes(destinationName)) return;
+
+            // uBlock Origin's Quick Fixes list targets this ad-only init endpoint.
+            // Keep the rule narrow: it must originate from YouTube and carry the
+            // ad marker, never just be any Googlevideo request.
+            const sourceIsYouTube = sourceHost === "youtube.com" ||
+              sourceHost.endsWith(".youtube.com") ||
+              sourceHost === "youtube-nocookie.com" ||
+              sourceHost.endsWith(".youtube-nocookie.com");
+            let parsedTarget = null;
+            try { parsedTarget = new URL(targetUrl); } catch {}
+            const isYouTubeAdInitPlayback = sourceIsYouTube &&
+              isGoogleVideo &&
+              parsedTarget?.pathname === "/initplayback" &&
+              parsedTarget.searchParams.get("source") === "youtube" &&
+              parsedTarget.searchParams.has("oad");
+            if (isYouTubeAdInitPlayback) {
+              const HeadersClass = context.request.initialHeaders?.constructor;
+              if (typeof HeadersClass === "function") {
+                const headers = new HeadersClass();
+                headers.set("content-type", "text/plain; charset=utf-8");
+                headers.set("x-autumn-shield", "youtube-ad-blocked");
+                props.response = {
+                  body: "",
+                  headers,
+                  status: 200,
+                  statusText: "OK"
+                };
+                autumnShieldBlockedCount += 1;
+                updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked; " + autumnShieldYouTubeCleanups + " YouTube ad responses cleaned.");
+                return;
+              }
+            }
+
             const typeMap = {
               document: "document",
               iframe: "sub_frame",
@@ -572,6 +606,97 @@ async function initializeRuntime() {
           } catch (error) {
             // Fail open: a filter or WebAssembly error must never break a website.
             console.warn("[Autumn Shield] Request check failed; allowing request.", error);
+          }
+        });
+
+        // YouTube frequently returns ad placements in the same player API
+        // JSON used by the video player. Following the response-pruning
+        // approach used by uBlock Origin's current Quick Fixes, strip only
+        // known ad metadata and leave playback URLs, formats and manifests alone.
+        this.tap(scramjetFrame.hooks.fetch.response, async (context, props) => {
+          if (!autumnShieldEnabled) return;
+          try {
+            const targetUrl = context.parsed.url?.href;
+            if (!targetUrl) return;
+            const target = new URL(targetUrl);
+            const host = target.hostname.toLowerCase();
+            const isYouTubeHost = host === "youtube.com" ||
+              host.endsWith(".youtube.com") ||
+              host === "youtubei.googleapis.com";
+            const isPlayerApi = /^\\/youtubei\\/v1\\/(player|next|browse|reel_watch_sequence|get_watch|resolve_url)(?:\\/|$)/.test(target.pathname);
+            if (!isYouTubeHost || !isPlayerApi) return;
+
+            const response = props.response;
+            const body = response?.body;
+            if (body == null) return;
+
+            let raw = "";
+            if (typeof body === "string") {
+              raw = body;
+            } else if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+              raw = new TextDecoder().decode(body);
+            } else if (typeof body.text === "function") {
+              raw = await body.text();
+            } else if (typeof body.getReader === "function") {
+              raw = await new Response(body).text();
+            } else {
+              return;
+            }
+            if (!raw || raw.length > 8 * 1024 * 1024) return;
+
+            const payload = JSON.parse(raw);
+            const adKeys = new Set([
+              "adPlacements",
+              "playerAds",
+              "adSlots",
+              "adBreakHeartbeatParams",
+              "adSlotRenderer",
+              "promotedSparklesWebRenderer",
+              "promotedVideoRenderer",
+              "companionAds",
+              "actionCompanionAdRenderer",
+              "playerLegacyDesktopWatchAdsRenderer"
+            ]);
+            let removed = 0;
+            const isShortsAdEntry = item =>
+              item && typeof item === "object" && (
+                item.command?.reelWatchEndpoint?.adClientParams?.isAd === true ||
+                item.reelWatchEndpoint?.adClientParams?.isAd === true
+              );
+            const prune = (value, depth = 0) => {
+              if (!value || typeof value !== "object" || depth > 64) return;
+              if (Array.isArray(value)) {
+                for (let i = value.length - 1; i >= 0; i--) {
+                  if (isShortsAdEntry(value[i])) {
+                    value.splice(i, 1);
+                    removed++;
+                  } else {
+                    prune(value[i], depth + 1);
+                  }
+                }
+                return;
+              }
+              for (const key of Object.keys(value)) {
+                if (adKeys.has(key)) {
+                  delete value[key];
+                  removed++;
+                } else {
+                  prune(value[key], depth + 1);
+                }
+              }
+            };
+            prune(payload);
+            if (!removed) return;
+
+            response.body = JSON.stringify(payload);
+            try { response.headers.delete("content-length"); } catch {}
+            try { response.headers.delete("content-encoding"); } catch {}
+            response.headers.set("content-type", "application/json; charset=utf-8");
+            autumnShieldYouTubeCleanups += 1;
+            updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked; " + autumnShieldYouTubeCleanups + " YouTube ad responses cleaned.");
+          } catch (error) {
+            // Fail open: malformed or unsupported responses are not modified.
+            console.warn("[Autumn Shield] YouTube response filter failed open:", error);
           }
         });
 
