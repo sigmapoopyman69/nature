@@ -804,7 +804,7 @@
     body.app-active .browser-tab-strip{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 
   
-    /* One-second opening splash; kept independent from app/service-worker startup. */
+    /* Fullscreen two-second opening splash; independent from app/service-worker startup. */
     #autumn-loading-screen {
       position: fixed;
       inset: 0;
@@ -815,25 +815,23 @@
       background: #08090a;
       opacity: 1;
       visibility: visible;
-      animation: autumn-loading-dismiss 1.25s ease forwards;
+      animation: autumn-loading-dismiss 2s ease forwards;
       pointer-events: none;
     }
     #autumn-loading-screen img {
       display: block;
       width: 100%;
       height: 100%;
-      max-width: 100vw;
-      max-height: 100vh;
-      object-fit: contain;
+      object-fit: cover;
       object-position: center;
     }
     @keyframes autumn-loading-dismiss {
-      0%, 80% { opacity: 1; visibility: visible; }
+      0%, 90% { opacity: 1; visibility: visible; }
       99.9% { opacity: 0; visibility: visible; }
       100% { opacity: 0; visibility: hidden; }
     }
     @media (prefers-reduced-motion: reduce) {
-      #autumn-loading-screen { animation-duration: 1.05s; }
+      #autumn-loading-screen { animation-duration: 2s; }
     }
 
   </style>
