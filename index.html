@@ -22,7 +22,7 @@
     .moon{position:absolute;width:clamp(150px,22vw,290px);aspect-ratio:1;right:11%;top:8%;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ffd89a 0%,#f7b45f 42%,#d87935 76%,#9c4928 100%);box-shadow:0 0 38px rgba(237,137,64,.26),0 0 115px rgba(221,112,48,.2),0 0 210px rgba(221,112,48,.1);opacity:.94}
     .moon:before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse at 63% 37%,rgba(133,72,39,.16) 0 8%,transparent 9%),radial-gradient(ellipse at 35% 64%,rgba(133,72,39,.12) 0 12%,transparent 13%),radial-gradient(ellipse at 72% 72%,rgba(133,72,39,.13) 0 6%,transparent 7%)}
     .hills{position:absolute;inset:auto 0 0;height:42%;background:linear-gradient(180deg,#30231b,#100e0d 78%);clip-path:polygon(0 44%,10% 31%,19% 45%,31% 25%,44% 48%,57% 31%,68% 46%,81% 20%,91% 42%,100% 30%,100% 100%,0 100%)}
-    .tree-line{position:absolute;inset:auto -2% 0;height:68%;width:104%;opacity:.9;filter:drop-shadow(0 -12px 28px rgba(18,12,9,.18));-webkit-mask-image:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.18) 7%,#000 22%);mask-image:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.18) 7%,#000 22%)}
+.tree-line{display:none!important}
     .tree-line svg{width:100%;height:100%;display:block}
     .leaf{position:absolute;top:-8%;width:10px;height:15px;border-radius:90% 0 90% 0;background:#b96a35;opacity:.7;transform:rotate(35deg);animation:drift linear infinite;filter:drop-shadow(0 2px 4px #100b08)}
     .leaf:nth-child(1){left:12%;animation-duration:17s;animation-delay:-9s}.leaf:nth-child(2){left:25%;animation-duration:21s;animation-delay:-4s;transform:scale(.7) rotate(65deg)}.leaf:nth-child(3){left:43%;animation-duration:19s;animation-delay:-13s;background:#d18a45}.leaf:nth-child(4){left:61%;animation-duration:23s;animation-delay:-7s;transform:scale(.8) rotate(80deg)}.leaf:nth-child(5){left:76%;animation-duration:18s;animation-delay:-11s;background:#9c4d2c}.leaf:nth-child(6){left:91%;animation-duration:22s;animation-delay:-3s;transform:scale(.65) rotate(15deg)}
@@ -582,7 +582,7 @@
     body.tabs-hidden .browser-tab-strip{display:flex!important;height:7px;min-height:7px;overflow:hidden;padding:0;transition:height .18s ease,min-height .18s ease;cursor:pointer}\n    body.tabs-hidden .browser-tab-strip:hover,body.tabs-hidden .browser-tab-strip:focus-within{height:43px;min-height:43px;padding:5px 10px 0}
     .grain{display:none!important}
     .scene .seasonal-feature{position:absolute;z-index:1;inset:0;pointer-events:none}
-    .scene .moon,.scene .hills,.scene .tree-line{transition:background .35s ease,opacity .35s ease,filter .35s ease}
+    .scene .moon,.scene .hills{transition:background .35s ease,opacity .35s ease,filter .35s ease}
     body[data-theme="spring"] .scene{background:linear-gradient(180deg,#9ac8d1 0%,#c3dfd1 43%,#668b65 100%)}
     body[data-theme="spring"] .scene:after{background:linear-gradient(90deg,rgba(17,35,28,.2),transparent 70%),linear-gradient(0deg,rgba(17,35,28,.35),transparent 55%)}
     body[data-theme="spring"] .stars{opacity:.12}
@@ -599,7 +599,7 @@
     body[data-theme="summer"] .hills{height:37%;background:linear-gradient(180deg,#79a957,#355d38 85%)}
     body[data-theme="summer"] .tree-line{opacity:.45;filter:none}
     body[data-theme="summer"] .leaf{background:#84ad54;filter:none}
-    body[data-theme="summer"] .seasonal-feature{background:repeating-conic-gradient(from 0deg at 86% 19%,#ffe9a022 0deg 5deg,transparent 5deg 15deg);mask-image:radial-gradient(circle at 86% 19%,#000 0,transparent 24%)}
+    body[data-theme="summer"] .seasonal-feature{background:none!important;mask-image:none!important}
     body[data-theme="winter"] .scene{background:linear-gradient(180deg,#182b43 0%,#536c80 54%,#1c2d3b 100%)}
     body[data-theme="winter"] .scene:after{background:linear-gradient(90deg,rgba(9,18,31,.28),transparent 70%),linear-gradient(0deg,rgba(8,16,25,.65),transparent 58%)}
     body[data-theme="winter"] .stars{opacity:.7}
@@ -923,17 +923,6 @@
   <div class="scene" aria-hidden="true">
     <div class="stars"></div><div class="moon"></div>
     <div class="hills"></div>
-    <div class="tree-line">
-      <svg viewBox="0 0 1440 620" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
-        <defs><linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#0c0908"/><stop offset=".48" stop-color="#241810"/><stop offset="1" stop-color="#0d0a09"/></linearGradient><linearGradient id="canopy" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#302019"/><stop offset=".55" stop-color="#1d1511"/><stop offset="1" stop-color="#100d0b"/></linearGradient><linearGradient id="farCanopy" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#493023"/><stop offset="1" stop-color="#211711"/></linearGradient><filter id="softTree"><feGaussianBlur stdDeviation="1.8"/></filter></defs>
-        <g opacity=".52" filter="url(#softTree)" fill="url(#farCanopy)"><path d="M130 620Q155 400 130 260Q85 215 80 150Q110 165 137 205Q118 105 165 35Q185 130 177 218Q225 135 272 125Q248 205 192 270Q185 440 220 620Z"/><path d="M1030 620Q1060 410 1040 255Q1000 185 1005 120Q1045 160 1060 205Q1050 95 1105 20Q1125 120 1105 215Q1160 130 1210 115Q1190 205 1135 270Q1125 455 1170 620Z"/></g>
-        <g fill="url(#trunk)"><path d="M-40 620Q5 430 18 250Q28 140 66 18Q70 160 54 278Q80 205 130 150Q105 245 58 330Q55 475 105 620Z"/><path d="M185 620Q220 440 205 300Q185 220 150 155Q205 190 230 270Q248 165 302 82Q274 205 248 325Q250 465 292 620Z"/><path d="M1210 620Q1170 430 1190 280Q1210 195 1255 110Q1238 235 1215 335Q1220 470 1270 620Z"/><path d="M1390 620Q1350 425 1375 250Q1390 150 1445 35Q1420 190 1395 315Q1390 475 1460 620Z"/></g>
-        <g fill="none" stroke="#100c0a" stroke-linecap="round" stroke-width="15"><path d="M48 320Q105 235 160 190M52 275Q15 210 4 150M65 225Q105 135 120 90M215 330Q155 260 120 235M220 270Q280 190 320 165M1210 340Q1160 260 1110 220M1210 280Q1260 205 1300 160M1380 330Q1320 250 1285 225"/></g>
-        <g fill="url(#canopy)"><path d="M0 210Q8 140 65 132Q72 55 145 75Q182 8 245 55Q300 20 342 94Q405 65 438 135Q410 204 345 195Q302 250 230 210Q160 270 95 218Q35 252 0 210Z"/><path d="M70 340Q85 265 150 260Q185 205 240 248Q295 205 350 265Q420 245 458 315Q425 390 350 370Q290 425 220 375Q145 420 100 370Z"/><path d="M970 190Q1005 115 1060 125Q1085 45 1150 70Q1205 0 1260 52Q1325 15 1360 95Q1430 65 1475 145Q1450 215 1380 200Q1320 260 1250 210Q1175 265 1110 212Q1030 255 970 190Z"/><path d="M1000 340Q1035 260 1090 270Q1130 210 1190 250Q1250 195 1300 260Q1370 225 1435 310Q1410 390 1335 375Q1270 430 1200 380Q1125 425 1060 375Z"/></g>
-        <g fill="#382318" opacity=".55"><path d="M30 180Q48 115 95 120Q125 52 172 87Q210 40 255 83Q300 50 330 120Q290 175 240 157Q190 215 140 170Q80 215 30 180Z"/><path d="M1050 170Q1080 95 1120 115Q1165 42 1210 75Q1260 28 1305 85Q1360 40 1400 125Q1370 185 1315 165Q1260 220 1205 175Q1145 220 1095 175Z"/></g>
-        <path d="M0 565Q170 510 340 552T700 540T1050 555T1440 515V620H0Z" fill="#100d0b"/>
-      </svg>
-    </div>
     <div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div><div class="leaf"></div>
     <div class="seasonal-feature"></div>
     <div class="grain"></div>
