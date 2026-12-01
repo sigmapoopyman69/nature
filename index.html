@@ -897,8 +897,19 @@
 <style>
 .chat-member-row.is-owner .chat-member-name{color:#f05b5b!important;font-weight:800}.chat-members #chatOwnerHeading{color:#f05b5b}
 </style>
+  <style>
+    #autumnNotifications{position:fixed;z-index:120;top:14px;right:14px;width:min(340px,calc(100vw - 28px));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+    .autumn-notification{position:relative;padding:13px 38px 13px 15px;border:1px solid rgba(226,164,111,.3);border-radius:12px;background:rgba(29,23,19,.96);color:#f5e8da;box-shadow:0 12px 35px #0006;backdrop-filter:blur(12px);animation:autumn-notify-in .22s ease-out;pointer-events:auto}
+    .autumn-notification strong{display:block;margin:0 0 5px;color:#efb47e;font-size:12px;font-weight:800}
+    .autumn-notification p{margin:0;color:#eaded2;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+    .autumn-notification-close{position:absolute;top:7px;right:9px;border:0;background:transparent;color:#bda995;font-size:19px;cursor:pointer}
+    .autumn-notification.is-leaving{opacity:0;transform:translateX(12px);transition:opacity .2s,transform .2s}
+    @keyframes autumn-notify-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+    @media(prefers-reduced-motion:reduce){.autumn-notification{animation:none}.autumn-notification.is-leaving{transition:none}}
+  </style>
 </head>
 <body>
+  <div id="autumnNotifications" aria-live="polite" aria-relevant="additions"></div>
   <div id="autumn-loading-screen" aria-hidden="true"><img src="./loading.png" alt="" decoding="async" fetchpriority="low"></div>
   <script>
     // Fallback dismissal: CSS animations may be disabled by reduced-motion preferences.
