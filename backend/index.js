@@ -792,9 +792,9 @@ const server = http.createServer((req, res) => {
       "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
       "Vary": "Origin"
     });
-    res.write(": autumn announcements connected\\n\\n");
+    res.write(": autumn announcements connected\n\n");
     announcementClients.add(res);
-    req.on("close", () => announcementClients.delete(res));
+    res.on("close", () => announcementClients.delete(res));
     return;
   }
 
