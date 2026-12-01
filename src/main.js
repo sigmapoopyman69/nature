@@ -1385,6 +1385,14 @@ function setGamesCategory(category) {
 function renderGamesCatalog() {
   if (!gamesGrid) return;
   gamesGrid.replaceChildren();
+  if (gamesActiveCategory === "eaglercraft") {
+    const message = document.createElement("div");
+    message.className = "games-message";
+    message.textContent = "This collection is unavailable here because it includes weapon-based gameplay. The HTML5 Games collection is still available.";
+    gamesGrid.append(message);
+    gamesCount.textContent = "Unavailable";
+    return;
+  }
   const query = gamesSearch.value.trim().toLocaleLowerCase();
   const items = gamesCatalogItems
     .filter(item => item.category === gamesActiveCategory)
