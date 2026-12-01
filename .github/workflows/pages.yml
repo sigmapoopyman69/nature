@@ -29,6 +29,24 @@ jobs:
       - name: install dependencies
         run: npm install
 
+      - name: install Rust WebAssembly target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: setup wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+
+      - name: download EasyList filters
+        run: |
+          mkdir -p public/adblock
+          curl --fail --location --retry 3 https://easylist.to/easylist/easylist.txt -o public/adblock/easylist.txt
+          curl --fail --location --retry 3 https://easylist.to/easylist/easyprivacy.txt -o public/adblock/easyprivacy.txt
+
+      - name: compile Brave adblock-rust to browser WebAssembly
+        run: |
+          mkdir -p public/adblock/wasm
+          cd adblock-wasm
+          wasm-pack build --target web --release --out-dir ../public/adblock/wasm
+
       - name: build autumn
         run: npm run build
 
