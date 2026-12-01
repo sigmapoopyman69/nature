@@ -111,21 +111,22 @@ function cleanTickets() {
   }
 }
 
-function allowRequest(ip) {
+function allowRequest(ip, scope = "general") {
   const now = Date.now();
-  let entry = requests.get(ip);
+  const key = scope + ":" + ip;
+  let entry = requests.get(key);
 
   if (!entry || now - entry.start >= RATE_WINDOW) {
     entry = { start: now, count: 0 };
   }
 
   entry.count++;
-  requests.set(ip, entry);
+  requests.set(key, entry);
 
   // Periodically discard old rate-limit entries.
   if (requests.size > 5000) {
-    for (const [key, value] of requests) {
-      if (now - value.start >= RATE_WINDOW) requests.delete(key);
+    for (const [requestKey, value] of requests) {
+      if (now - value.start >= RATE_WINDOW) requests.delete(requestKey);
     }
   }
 
@@ -196,7 +197,7 @@ async function handleAIChat(req, res) {
   }
 
   const ip = req.socket.remoteAddress || "unknown";
-  if (!allowRequest(ip)) {
+  if (!allowRequest(ip, "ai")) {
     return sendJSON(res, 429, { error: "rate_limit_exceeded" }, FRONTEND_ORIGIN);
   }
 
@@ -830,7 +831,7 @@ const server = http.createServer((req, res) => {
 
     const ip = req.socket.remoteAddress || "unknown";
 
-    if (!allowRequest(ip)) {
+    if (!allowRequest(ip, "ticket")) {
       return sendJSON(res, 429, {
         error: "rate_limit_exceeded"
       }, FRONTEND_ORIGIN);
