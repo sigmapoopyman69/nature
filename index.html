@@ -897,6 +897,13 @@
 </head>
 <body>
   <div id="autumn-loading-screen" aria-hidden="true"><img src="./loading.png" alt="" decoding="async" fetchpriority="low"></div>
+  <script>
+    // Fallback dismissal: CSS animations may be disabled by reduced-motion preferences.
+    window.setTimeout(() => {
+      const splash = document.getElementById("autumn-loading-screen");
+      if (splash) splash.remove();
+    }, 2200);
+  </script>
   <div class="scene" aria-hidden="true">
     <div class="stars"></div><div class="moon"></div>
     <div class="hills"></div>
