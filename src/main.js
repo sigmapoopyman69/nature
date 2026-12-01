@@ -38,6 +38,7 @@ let nextBrowserTabId = 1;
 let HistoryCompatibilityPluginClass = null;
 let UrlMetadataCodecPluginClass = null;
 let MediaActivityPluginClass = null;
+let AutumnShieldPluginClass = null;
 let ScramjetUtilsAPI = null;
 const browserViews = document.getElementById("browserViews");
 const browserTabBar = document.getElementById("browserTabBar");
@@ -557,6 +558,8 @@ async function initializeRuntime() {
         });
       }
     }
+
+    AutumnShieldPluginClass = AutumnShieldPlugin;
 
     // Start loading while the secure Wisp ticket/transport is being prepared.
     // The request hook awaits the same promise if a page starts loading first.
