@@ -477,15 +477,20 @@ async function initializeRuntime() {
           const scanDocument = (doc, win) => {
             let playing = false;
             try {
-              playing = [...doc.querySelectorAll("audio, video")]
-                .some(media => !media.paused && !media.ended && media.readyState >= 2);
-              if (!playing && win.navigator?.mediaSession?.playbackState === "playing") {
-                playing = true;
+              const media = doc.querySelectorAll("audio, video");
+              for (let i = 0; i < media.length; i++) {
+                const item = media[i];
+                if (!item.paused && !item.ended && item.readyState >= 2) {
+                  playing = true;
+                  break;
+                }
               }
-              for (const child of win.frames) {
-                try {
-                  if (scanDocument(child.document, child)) playing = true;
-                } catch {}
+              if (!playing && win.navigator?.mediaSession?.playbackState === "playing") playing = true;
+              if (!playing) {
+                const frames = win.frames;
+                for (let i = 0; i < frames.length; i++) {
+                  try { if (scanDocument(frames[i].document, frames[i])) { playing = true; break; } } catch {}
+                }
               }
             } catch {}
             return playing;
@@ -494,17 +499,20 @@ async function initializeRuntime() {
             const playing = scanDocument(pageDocument, pageWindow);
             if (playing === lastPlaying) return;
             lastPlaying = playing;
-            try {
-              pageWindow.parent.postMessage({
-                type: "autumn-music-playback",
-                playing
-              }, "*");
-            } catch {}
+            try { pageWindow.parent.postMessage({ type: "autumn-music-playback", playing }, "*"); } catch {}
           };
-          for (const eventName of ["play", "playing", "pause", "ended", "emptied", "loadeddata", "timeupdate", "canplay"]) {
-            pageDocument.addEventListener(eventName, report, true);
+          let scanQueued = false;
+          const scheduleReport = () => {
+            if (scanQueued) return;
+            scanQueued = true;
+            pageWindow.setTimeout(() => { scanQueued = false; report(); }, 1000);
+          };
+          for (const eventName of ["play", "playing", "pause", "ended", "emptied"]) {
+            pageDocument.addEventListener(eventName, scheduleReport, true);
           }
-          pageWindow.setInterval(report, 750);
+          // Event-driven updates handle normal playback; a slow fallback catches
+          // players that change state without dispatching standard media events.
+          pageWindow.setInterval(report, 3000);
           report();
         });
       }
