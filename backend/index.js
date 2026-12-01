@@ -74,10 +74,22 @@ const GEMINI_MODELS = {
 
 // Emit concise, domain-only activity records. Wisp destinations are logged by
 // hostname and port; no URL paths, query strings, page contents, or credentials.
+const activityLogTimes = new Map();
 const originalCreateStream = wisp.ServerConnection.prototype.create_stream;
 wisp.ServerConnection.prototype.create_stream = function(streamId, type, hostname, port) {
   const safeHost = String(hostname || "unknown").replace(/[^a-zA-Z0-9.:[\]-]/g, "").slice(0, 253);
-  console.log("[AUTUMN ACTIVITY]", new Date().toISOString(), "connection=" + this.conn_id, "destination=" + safeHost + ":" + Number(port), "stream_type=" + String(type));
+  const now = Date.now();
+  const key = this.conn_id + ":" + safeHost + ":" + Number(port) + ":" + String(type);
+  const last = activityLogTimes.get(key) || 0;
+  // Many assets share a host. Keep domain visibility without synchronously
+  // writing a console line for every individual stream.
+  if (now - last >= 10_000) {
+    activityLogTimes.set(key, now);
+    console.log("[AUTUMN ACTIVITY]", new Date(now).toISOString(), "connection=" + this.conn_id, "destination=" + safeHost + ":" + Number(port), "stream_type=" + String(type));
+  }
+  if (activityLogTimes.size > 5000) {
+    for (const [entry, timestamp] of activityLogTimes) if (now - timestamp > 60_000) activityLogTimes.delete(entry);
+  }
   return originalCreateStream.call(this, streamId, type, hostname, port);
 };
 
