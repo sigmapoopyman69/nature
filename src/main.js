@@ -520,7 +520,7 @@ async function initializeRuntime() {
               audio: "media",
               video: "media",
               track: "media",
-              fetch: "fetch",
+              fetch: "xmlhttprequest",
               beacon: "beacon",
               ping: "ping",
               object: "object_subrequest",
@@ -529,7 +529,9 @@ async function initializeRuntime() {
               sharedworker: "script",
               serviceworker: "script"
             };
-            const requestType = typeMap[String(destination).toLowerCase()] || "other";
+            const destinationName = String(destination).toLowerCase();
+            const requestType = typeMap[destinationName] ||
+              (destinationName === "" || destinationName === "empty" ? "xmlhttprequest" : "other");
             const engine = await ensureAutumnShieldEngine();
             if (!engine || !autumnShieldEnabled) return;
 
