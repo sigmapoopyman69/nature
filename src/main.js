@@ -20,6 +20,8 @@ const settingsProvider = document.getElementById("settingsProvider");
 const themeSelect = document.getElementById("themeSelect");
 const hideSidebarToggle = document.getElementById("hideSidebarToggle");
 const hideTabBarToggle = document.getElementById("hideTabBarToggle");
+const autumnShieldToggle = document.getElementById("autumnShieldToggle");
+const autumnShieldStatus = document.getElementById("autumnShieldStatus");
 const browserShell = document.getElementById("browserShell");
 const browserForm = document.getElementById("browserForm");
 const browserAddress = document.getElementById("browserAddress");
@@ -108,17 +110,78 @@ function setTabBarHidden(hidden) {
 let savedTheme = "autumn";
 let savedSidebarHidden = false;
 let savedTabsHidden = false;
+let savedAutumnShieldEnabled = true;
 try {
   savedTheme = localStorage.getItem("autumn-theme") || "autumn";
   savedSidebarHidden = localStorage.getItem("autumn-hide-sidebar") === "1";
   savedTabsHidden = localStorage.getItem("autumn-hide-tabs") === "1";
+  const savedShield = localStorage.getItem("autumn-shield-enabled");
+  savedAutumnShieldEnabled = savedShield === null ? true : savedShield === "1";
 } catch {}
+let autumnShieldEnabled = savedAutumnShieldEnabled;
+let autumnShieldEngine = null;
+let autumnShieldEnginePromise = null;
+let autumnShieldBlockedCount = 0;
+
+function updateAutumnShieldStatus(message) {
+  if (autumnShieldStatus) autumnShieldStatus.textContent = message;
+}
+
+function setAutumnShieldEnabled(enabled) {
+  autumnShieldEnabled = Boolean(enabled);
+  autumnShieldToggle.checked = autumnShieldEnabled;
+  try { localStorage.setItem("autumn-shield-enabled", autumnShieldEnabled ? "1" : "0"); } catch {}
+  if (!autumnShieldEnabled) {
+    updateAutumnShieldStatus("Off · browser requests are not filtered.");
+  } else if (autumnShieldEngine) {
+    updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked this session.");
+  } else {
+    updateAutumnShieldStatus("Loading Brave's ad and tracker filters…");
+    ensureAutumnShieldEngine().catch(error => {
+      console.warn("[Autumn Shield] Engine unavailable; requests will continue normally.", error);
+    });
+  }
+}
+
+async function ensureAutumnShieldEngine() {
+  if (!autumnShieldEnabled) return null;
+  if (autumnShieldEngine) return autumnShieldEngine;
+  if (!autumnShieldEnginePromise) {
+    autumnShieldEnginePromise = (async () => {
+      const [easylistResponse, easyprivacyResponse, wasmModule] = await Promise.all([
+        fetch(BASE + "adblock/easylist.txt", { cache: "force-cache" }),
+        fetch(BASE + "adblock/easyprivacy.txt", { cache: "force-cache" }),
+        import(BASE + "adblock/wasm/autumn_shield_wasm.js")
+      ]);
+      if (!easylistResponse.ok || !easyprivacyResponse.ok) {
+        throw new Error("Could not load Autumn Shield filter lists.");
+      }
+      const [easylist, easyprivacy] = await Promise.all([
+        easylistResponse.text(),
+        easyprivacyResponse.text()
+      ]);
+      await wasmModule.default(BASE + "adblock/wasm/autumn_shield_wasm_bg.wasm");
+      autumnShieldEngine = new wasmModule.BrowserAdblockEngine(easylist, easyprivacy);
+      updateAutumnShieldStatus("On · EasyList + EasyPrivacy loaded.");
+      console.info("[Autumn Shield] Brave adblock-rust engine ready.");
+      return autumnShieldEngine;
+    })().catch(error => {
+      autumnShieldEnginePromise = null;
+      updateAutumnShieldStatus("Unavailable · requests are passing through.");
+      throw error;
+    });
+  }
+  return autumnShieldEnginePromise;
+}
+
 setTheme(savedTheme);
 setSidebarHidden(savedSidebarHidden);
 setTabBarHidden(savedTabsHidden);
+setAutumnShieldEnabled(savedAutumnShieldEnabled);
 themeSelect.addEventListener("change", () => setTheme(themeSelect.value));
 hideSidebarToggle.addEventListener("change", () => setSidebarHidden(hideSidebarToggle.checked));
 hideTabBarToggle.addEventListener("change", () => setTabBarHidden(hideTabBarToggle.checked));
+autumnShieldToggle.addEventListener("change", () => setAutumnShieldEnabled(autumnShieldToggle.checked));
 document.getElementById("closeSettings").addEventListener("click", () => {
   panel.classList.remove("open");
   document.getElementById("navSettings").setAttribute("aria-expanded", "false");
@@ -408,6 +471,101 @@ async function initializeRuntime() {
     }
     MediaActivityPluginClass = MediaActivityPlugin;
 
+    // Brave's adblock-rust engine runs as WebAssembly in the parent page.
+    // Only browser-tab frames receive this plugin; Autumn's other apps are untouched.
+    class AutumnShieldPlugin extends ControllerAPI.ManagedPlugin {
+      constructor() {
+        super("autumn-shield", []);
+      }
+
+      install(scramjetFrame) {
+        super.install(scramjetFrame);
+        this.tap(scramjetFrame.hooks.fetch.intercept, async (context, props) => {
+          if (!autumnShieldEnabled) return;
+
+          try {
+            const targetUrl = context.parsed.url?.href || context.request.rawUrl?.href;
+            if (!targetUrl || !/^https?:/i.test(targetUrl)) return;
+
+            const sourceUrl = context.parsed.fetchInitiatorOrigin ||
+              context.request.rawReferrer ||
+              context.parsed.clientUrl?.href ||
+              targetUrl;
+
+            let sourceHost = "";
+            let targetHost = "";
+            try { sourceHost = new URL(sourceUrl).hostname.toLowerCase(); } catch {}
+            try { targetHost = new URL(targetUrl).hostname.toLowerCase(); } catch {}
+
+            // Preserve YouTube's entire player context and its media CDN.
+            // This intentionally favors reliable playback over filtering YouTube ads.
+            const fromYouTube = sourceHost === "youtube.com" ||
+              sourceHost.endsWith(".youtube.com") ||
+              sourceHost === "youtube-nocookie.com" ||
+              sourceHost.endsWith(".youtube-nocookie.com");
+            const isGoogleVideo = targetHost === "googlevideo.com" ||
+              targetHost.endsWith(".googlevideo.com");
+            if (fromYouTube || isGoogleVideo) return;
+
+            const destination = context.parsed.destination || context.request.rawDestination || "";
+            const typeMap = {
+              document: "document",
+              iframe: "sub_frame",
+              frame: "sub_frame",
+              image: "image",
+              script: "script",
+              style: "stylesheet",
+              font: "font",
+              audio: "media",
+              video: "media",
+              track: "media",
+              fetch: "fetch",
+              beacon: "beacon",
+              ping: "ping",
+              object: "object_subrequest",
+              embed: "object_subrequest",
+              worker: "script",
+              sharedworker: "script",
+              serviceworker: "script"
+            };
+            const requestType = typeMap[String(destination).toLowerCase()] || "other";
+            const engine = await ensureAutumnShieldEngine();
+            if (!engine || !autumnShieldEnabled) return;
+
+            const method = context.request.method || "GET";
+            if (!engine.check(targetUrl, sourceUrl, requestType, method)) return;
+
+            // Scramjet's intercept hook accepts a complete synthetic response.
+            // Reuse its own Headers class so the regular response pipeline remains compatible.
+            const HeadersClass = context.request.initialHeaders?.constructor;
+            if (typeof HeadersClass !== "function") return;
+            const headers = new HeadersClass();
+            headers.set("content-type", "text/plain; charset=utf-8");
+            headers.set("x-autumn-shield", "blocked");
+            props.response = {
+              body: "",
+              headers,
+              status: 200,
+              statusText: "OK"
+            };
+            autumnShieldBlockedCount += 1;
+            updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked this session.");
+          } catch (error) {
+            // Fail open: a filter or WebAssembly error must never break a website.
+            console.warn("[Autumn Shield] Request check failed; allowing request.", error);
+          }
+        });
+      }
+    }
+
+    // Start loading while the secure Wisp ticket/transport is being prepared.
+    // The request hook awaits the same promise if a page starts loading first.
+    if (autumnShieldEnabled) {
+      ensureAutumnShieldEngine().catch(error => {
+        console.warn("[Autumn Shield] Could not initialize; browsing remains available.", error);
+      });
+    }
+
     browserStatus.textContent = "requesting a temporary secure ticket...";
     const ticket = await getTemporaryTicket();
     const wisp = new URL(WISP_URL);
@@ -551,6 +709,7 @@ function createFrameForTab(tab) {
     plugins: [
       new HistoryCompatibilityPluginClass(),
       new UrlMetadataCodecPluginClass(),
+      new AutumnShieldPluginClass(),
       new ScramjetUtilsAPI.UrlWatcherPlugin(url => {
         tab.url = url;
         try { tab.title = new URL(url).hostname; } catch {}
