@@ -77,8 +77,12 @@ export function createChatService(server, frontendOrigin) {
           created_at INTEGER NOT NULL
         )`);
         await query("CREATE INDEX IF NOT EXISTS user_timeouts_expiry_idx ON user_timeouts(expires_at)");
-        const userColumns = await query("PRAGMA table_info(users)");
+        let userColumns = await query("PRAGMA table_info(users)");
         if (!userColumns.some(column => column.name === "avatar_media_id")) await query("ALTER TABLE users ADD COLUMN avatar_media_id INTEGER");
+        userColumns = await query("PRAGMA table_info(users)");
+        if (!userColumns.some(column => column.name === "banned_at")) await query("ALTER TABLE users ADD COLUMN banned_at INTEGER");
+        userColumns = await query("PRAGMA table_info(users)");
+        if (!userColumns.some(column => column.name === "ban_reason")) await query("ALTER TABLE users ADD COLUMN ban_reason TEXT");
         let messageColumns = await query("PRAGMA table_info(messages)");
         if (!messageColumns.some(column => column.name === "media_id")) await query("ALTER TABLE messages ADD COLUMN media_id INTEGER");
         messageColumns = await query("PRAGMA table_info(messages)");
@@ -105,7 +109,7 @@ export function createChatService(server, frontendOrigin) {
   async function userForToken(token) {
     if (!token || token.length > 200) return null;
     const rows = await query(
-      "SELECT u.id, u.username, u.role, u.avatar_media_id AS avatarMediaId FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+      "SELECT u.id, u.username, CASE WHEN lower(u.username)='ebert_autumndev' THEN 'owner' ELSE u.role END AS role, u.avatar_media_id AS avatarMediaId FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.banned_at IS NULL",
       [hash(token), Date.now()]
     );
     return rows[0] || null;
@@ -313,10 +317,13 @@ export function createChatService(server, frontendOrigin) {
         const body = await readBody(req);
         const username = String(body.username || "").trim();
         const password = String(body.password || "");
-        const rows = await query("SELECT id, username, role, avatar_media_id AS avatarMediaId, password_hash, password_salt FROM users WHERE username=? COLLATE NOCASE", [username]);
+        const rows = await query("SELECT id, username, role, banned_at AS bannedAt, avatar_media_id AS avatarMediaId, password_hash, password_salt FROM users WHERE username=? COLLATE NOCASE", [username]);
         const record = rows[0];
         if (!record || password.length > 128) {
           json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
+        }
+        if (record.bannedAt) {
+          json(res, 403, { error: "account_banned" }, frontendOrigin); return true;
         }
         const derived = Buffer.from(await scrypt(password, record.password_salt, 64));
         const expected = Buffer.from(record.password_hash, "hex");
@@ -324,7 +331,7 @@ export function createChatService(server, frontendOrigin) {
           json(res, 401, { error: "invalid_credentials" }, frontendOrigin); return true;
         }
         const token = await issueSession(record.id);
-        json(res, 200, { token, user: { id: record.id, username: record.username, role: record.role || "member", avatarMediaId: record.avatarMediaId || null } }, frontendOrigin);
+        json(res, 200, { token, user: { id: record.id, username: record.username, role: record.username.toLowerCase() === "ebert_autumndev" ? "owner" : (record.role || "member"), avatarMediaId: record.avatarMediaId || null } }, frontendOrigin);
         return true;
       }
 
@@ -404,7 +411,7 @@ export function createChatService(server, frontendOrigin) {
         json(res,201,{mediaId:result?.[0]?.id},frontendOrigin); return true;
       }
       if (path === "/chat/members" && req.method === "GET") {
-        const rows=await query("SELECT id,username,avatar_media_id AS avatarMediaId FROM users ORDER BY username COLLATE NOCASE LIMIT 200");
+        const rows=await query("SELECT id,username,CASE WHEN lower(username)='ebert_autumndev' THEN 'owner' ELSE role END AS role,avatar_media_id AS avatarMediaId FROM users WHERE banned_at IS NULL ORDER BY username COLLATE NOCASE LIMIT 200");
         const now=Date.now();
         const members=rows.map(member=>({...member,online:now-(lastSeen.get(member.id)||0)<ONLINE_TIMEOUT}));
         members.sort((a,b)=>Number(b.online)-Number(a.online)||a.username.localeCompare(b.username));
@@ -420,7 +427,7 @@ export function createChatService(server, frontendOrigin) {
         json(res, 200, { user, timeout: activeTimeout[0] || null }, frontendOrigin); return true;
       }
       if (path === "/chat/admin/timeout" && req.method === "POST") {
-        if (user.role !== "admin") {
+        if (!["admin", "owner"].includes(user.role)) {
           json(res, 403, { error: "admin_required" }, frontendOrigin); return true;
         }
         const body = await readBody(req);
@@ -435,7 +442,7 @@ export function createChatService(server, frontendOrigin) {
         if (!target) {
           json(res, 404, { error: "user_not_found" }, frontendOrigin); return true;
         }
-        if (target.id === user.id || target.role === "admin") {
+        if (target.id === user.id || target.role === "admin" || target.username.toLowerCase() === "ebert_autumndev") {
           json(res, 403, { error: "cannot_timeout_admin" }, frontendOrigin); return true;
         }
         const now = Date.now();
@@ -447,6 +454,33 @@ export function createChatService(server, frontendOrigin) {
         );
         deliver(target.id, { type: "timeout", expiresAt, reason: reason || null });
         json(res, 200, { ok: true, username: target.username, expiresAt }, frontendOrigin); return true;
+      }
+      if (path === "/chat/admin/ban" && req.method === "POST") {
+        if (!["admin", "owner"].includes(user.role)) {
+          json(res, 403, { error: "admin_required" }, frontendOrigin); return true;
+        }
+        const body = await readBody(req);
+        const targetName = String(body.username || "").trim();
+        if (!/^[A-Za-z0-9_]{3,20}$/.test(targetName)) {
+          json(res, 400, { error: "invalid_username" }, frontendOrigin); return true;
+        }
+        const targets = await query("SELECT id, username, role FROM users WHERE username=? COLLATE NOCASE AND banned_at IS NULL", [targetName]);
+        const target = targets[0];
+        if (!target) { json(res, 404, { error: "user_not_found" }, frontendOrigin); return true; }
+        if (target.id === user.id || target.role === "admin" || target.username.toLowerCase() === "ebert_autumndev") {
+          json(res, 403, { error: "cannot_ban_owner_or_admin" }, frontendOrigin); return true;
+        }
+        const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 200) : "";
+        const now = Date.now();
+        await query("UPDATE users SET banned_at=?, ban_reason=? WHERE id=?", [now, reason || null, target.id]);
+        await query("DELETE FROM sessions WHERE user_id=?", [target.id]);
+        deliver(target.id, { type: "banned", reason: reason || null });
+        const sockets = socketsByUser.get(target.id);
+        if (sockets) for (const socket of sockets) socket.close(4003, "Account banned");
+        socketsByUser.delete(target.id);
+        lastSeen.delete(target.id);
+        publishPresence();
+        json(res, 200, { ok: true, username: target.username, bannedAt: now }, frontendOrigin); return true;
       }
       if (path === "/chat/socket-ticket" && req.method === "POST") {
         const ticket = randomBytes(24).toString("hex");
