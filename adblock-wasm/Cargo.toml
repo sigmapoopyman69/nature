@@ -1,0 +1,13 @@
+[package]
+name = "autumn-shield-wasm"
+version = "0.1.0"
+edition = "2024"
+description = "Browser WebAssembly adapter for Brave's adblock-rust engine"
+license = "MPL-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+adblock = { version = "0.13.6", default-features = true }
+wasm-bindgen = "0.2"
