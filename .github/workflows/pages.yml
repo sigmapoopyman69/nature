@@ -4,6 +4,9 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+  # Refresh upstream ad filters regularly; uBlock's quick-fix list has a short expiry.
+  schedule:
+    - cron: "23 */8 * * *"
 
 permissions:
   contents: read
@@ -35,11 +38,13 @@ jobs:
       - name: setup wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
 
-      - name: download EasyList filters
+      - name: download ad-blocking filter lists
         run: |
           mkdir -p public/adblock
           curl --fail --location --retry 3 https://easylist.to/easylist/easylist.txt -o public/adblock/easylist.txt
           curl --fail --location --retry 3 https://easylist.to/easylist/easyprivacy.txt -o public/adblock/easyprivacy.txt
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt -o public/adblock/ublock-filters.txt
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt -o public/adblock/ublock-quick-fixes.txt
 
       - name: compile Brave adblock-rust to browser WebAssembly
         run: |
