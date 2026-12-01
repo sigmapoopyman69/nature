@@ -18,10 +18,10 @@ impl BrowserAdblockEngine {
             return Err(JsValue::from_str("Autumn Shield received empty filter lists."));
         }
 
-        // Autumn currently uses network filtering. Cosmetic rules are left out
-        // to keep the WebAssembly engine smaller and avoid page-style changes.
+        // Keep both network and cosmetic rules. Cosmetic rules are what let
+        // the browser hide ad containers and many full-page/interstitial overlays.
         let options = ParseOptions {
-            rule_types: RuleTypes::NetworkOnly,
+            rule_types: RuleTypes::All,
             ..ParseOptions::default()
         };
 
@@ -50,5 +50,21 @@ impl BrowserAdblockEngine {
             return false;
         };
         self.engine.check_network_request(&request).should_block()
+    }
+
+    // Return the cosmetic resources Brave's engine selected for this page.
+    // JSON keeps the WASM boundary simple and avoids exposing Rust collections.
+    pub fn cosmetics(&self, url: &str) -> String {
+        let resources = self.engine.url_cosmetic_resources(url);
+        let selectors: Vec<&String> = resources.hide_selectors.iter().collect();
+        let actions: Vec<&String> = resources.procedural_actions.iter().collect();
+        let exceptions: Vec<&String> = resources.exceptions.iter().collect();
+        serde_json::json!({
+            "hideSelectors": selectors,
+            "proceduralActions": actions,
+            "exceptions": exceptions,
+            "injectedScript": resources.injected_script,
+            "genericHide": resources.generichide
+        }).to_string()
     }
 }
