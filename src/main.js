@@ -138,10 +138,9 @@ function setAutumnShieldEnabled(enabled) {
   } else if (autumnShieldEngine) {
     updateAutumnShieldStatus("On · " + autumnShieldBlockedCount + " requests blocked this session.");
   } else {
-    updateAutumnShieldStatus("Loading Brave's ad and tracker filters…");
-    ensureAutumnShieldEngine().catch(error => {
-      console.warn("[Autumn Shield] Engine unavailable; requests will continue normally.", error);
-    });
+    // The WASM engine and filter lists are sizeable. Load them only when a
+    // browser tab actually makes a filtered request, not on every app launch.
+    updateAutumnShieldStatus("On · filters load when you browse.");
   }
 }
 
