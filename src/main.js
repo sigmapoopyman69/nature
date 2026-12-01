@@ -498,17 +498,14 @@ async function initializeRuntime() {
             try { sourceHost = new URL(sourceUrl).hostname.toLowerCase(); } catch {}
             try { targetHost = new URL(targetUrl).hostname.toLowerCase(); } catch {}
 
-            // Preserve YouTube's entire player context and its media CDN.
-            // This intentionally favors reliable playback over filtering YouTube ads.
-            const fromYouTube = sourceHost === "youtube.com" ||
-              sourceHost.endsWith(".youtube.com") ||
-              sourceHost === "youtube-nocookie.com" ||
-              sourceHost.endsWith(".youtube-nocookie.com");
+            // Keep actual YouTube video/audio segments intact, but do not exempt
+            // the entire YouTube site: ad metadata, ad scripts and third-party
+            // advertising requests can now be checked against Brave's filter rules.
             const isGoogleVideo = targetHost === "googlevideo.com" ||
               targetHost.endsWith(".googlevideo.com");
-            if (fromYouTube || isGoogleVideo) return;
-
             const destination = context.parsed.destination || context.request.rawDestination || "";
+            const destinationName = String(destination).toLowerCase();
+            if (isGoogleVideo && ["audio", "video", "media"].includes(destinationName)) return;
             const typeMap = {
               document: "document",
               iframe: "sub_frame",
@@ -529,7 +526,6 @@ async function initializeRuntime() {
               sharedworker: "script",
               serviceworker: "script"
             };
-            const destinationName = String(destination).toLowerCase();
             const requestType = typeMap[destinationName] ||
               (destinationName === "" || destinationName === "empty" ? "xmlhttprequest" : "other");
             const engine = await ensureAutumnShieldEngine();
@@ -556,6 +552,53 @@ async function initializeRuntime() {
           } catch (error) {
             // Fail open: a filter or WebAssembly error must never break a website.
             console.warn("[Autumn Shield] Request check failed; allowing request.", error);
+          }
+        });
+
+        // Apply Brave's cosmetic rules inside the proxied page as well as
+        // blocking network requests. This covers many in-page ad containers
+        // and interstitial overlays that network filtering alone cannot remove.
+        this.tap(scramjetFrame.hooks.init.pre, async context => {
+          if (!autumnShieldEnabled) return;
+          try {
+            const engine = await ensureAutumnShieldEngine();
+            if (!engine || !autumnShieldEnabled) return;
+            const pageWindow = context.window;
+            const pageDocument = pageWindow.document;
+            const pageUrl = context.client?.url?.href || pageWindow.location?.href;
+            if (!pageUrl || !pageDocument) return;
+
+            const cosmetic = JSON.parse(engine.cosmetics(pageUrl));
+            const selectors = Array.isArray(cosmetic.hideSelectors)
+              ? cosmetic.hideSelectors.filter(value => typeof value === "string" && value.length < 2000)
+              : [];
+            if (selectors.length) {
+              const style = pageDocument.createElement("style");
+              style.setAttribute("data-autumn-shield", "cosmetic");
+              style.textContent = selectors.join(",\\n") + " { display: none !important; }";
+              const attachStyle = () => {
+                const root = pageDocument.head || pageDocument.documentElement;
+                if (root && !pageDocument.querySelector('style[data-autumn-shield="cosmetic"]')) {
+                  root.appendChild(style);
+                }
+              };
+              attachStyle();
+              if (!pageDocument.documentElement) {
+                pageDocument.addEventListener("DOMContentLoaded", attachStyle, { once: true });
+              }
+            }
+
+            // Filter-list scriptlets are supplied by Brave's engine. Run them
+            // in the proxied page context, never in Autumn's parent application.
+            if (typeof cosmetic.injectedScript === "string" && cosmetic.injectedScript.trim()) {
+              const script = pageDocument.createElement("script");
+              script.setAttribute("data-autumn-shield", "scriptlets");
+              script.textContent = cosmetic.injectedScript;
+              (pageDocument.head || pageDocument.documentElement)?.appendChild(script);
+              script.remove();
+            }
+          } catch (error) {
+            console.warn("[Autumn Shield] Cosmetic filtering failed open:", error);
           }
         });
       }
