@@ -21,7 +21,7 @@ console.log("[AUTUMN ENV] Working-directory .env:", workingEnvResult.error
 console.log("[AUTUMN ENV] Variable names found:", loadedEnvKeys.length
   ? loadedEnvKeys.join(", ")
   : "none");
-import { server as wisp } from "@mercuryworkshop/wisp-js/server";
+import { server as wisp, ServerConnection } from "@mercuryworkshop/wisp-js/server";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { createChatService } from "./chat.js";
@@ -69,6 +69,15 @@ const GEMINI_MODELS = {
     model: "gemini-4-hydrogen",
     system: "You are Gemini Hydrogen in Autumn, a helpful, accurate, and thoughtful AI assistant. Answer directly, explain clearly, and acknowledge uncertainty instead of guessing."
   }
+};
+
+// Emit concise, domain-only activity records. Wisp destinations are logged by
+// hostname and port; no URL paths, query strings, page contents, or credentials.
+const originalCreateStream = ServerConnection.prototype.create_stream;
+ServerConnection.prototype.create_stream = function(streamId, type, hostname, port) {
+  const safeHost = String(hostname || "unknown").replace(/[^a-zA-Z0-9.:[\]-]/g, "").slice(0, 253);
+  console.log("[AUTUMN ACTIVITY]", new Date().toISOString(), "connection=" + this.conn_id, "destination=" + safeHost + ":" + Number(port), "protocol=" + (type === 1 ? "TCP" : "UDP"));
+  return originalCreateStream.call(this, streamId, type, hostname, port);
 };
 
 // Wisp configuration
