@@ -746,7 +746,7 @@ async function handleAIDiagnostic(req, res) {
 // Server announcements are delivered to connected Autumn pages with a lightweight SSE stream.
 const announcementClients = new Set();
 function broadcastAnnouncement(title, message) {
-  const payload = "data: " + JSON.stringify({ title, message, at: Date.now() }) + "\\n\\n";
+  const payload = "data: " + JSON.stringify({ title, message, at: Date.now() }) + "\n\n";
   for (const client of announcementClients) {
     if (client.destroyed || client.writableEnded) announcementClients.delete(client);
     else client.write(payload);
@@ -1012,10 +1012,10 @@ if (process.stdin.isTTY) {
     if (!input.startsWith("/notify")) return;
     const args = input.slice(7).trim();
     let title = "", message = "";
-    const quoted = args.match(/^"([^"]+)"\\s+([\\s\\S]+)$/);
+    const quoted = args.match(/^"([^"]+)"\s+([\s\S]+)$/);
     if (quoted) [, title, message] = quoted;
     else {
-      const split = args.match(/^(\\S+)\\s+([\\s\\S]+)$/);
+      const split = args.match(/^(\S+)\s+([\s\S]+)$/);
       if (split) [, title, message] = split;
     }
     title = String(title || "").trim().slice(0, 100);
