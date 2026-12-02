@@ -38,11 +38,13 @@ const FRONTEND_ORIGIN = "https://sigmapoopyman69.github.io";
 const eventLoopDelay = monitorEventLoopDelay({ resolution: 50 });
 eventLoopDelay.enable();
 
-const TICKET_LIFETIME = 30_000;
+const TICKET_LIFETIME = 120_000;
 const RATE_WINDOW = 60_000;
 const RATE_LIMIT = 20;
 
 const tickets = new Map();
+const expiredTickets = new Map();
+const usedTickets = new Map();
 const requests = new Map();
 
 const CLOUDFLARE_AI_URL = "https://api.cloudflare.com/client/v4/accounts";
@@ -123,7 +125,18 @@ function cleanTickets() {
   const now = Date.now();
 
   for (const [ticket, data] of tickets) {
-    if (data.expires <= now) tickets.delete(ticket);
+    if (data.expires <= now) {
+      tickets.delete(ticket);
+      expiredTickets.set(ticket, now + 300_000);
+    }
+  }
+
+  // Keep short-lived diagnostic fingerprints without retaining old tickets forever.
+  for (const [ticket, retainUntil] of expiredTickets) {
+    if (retainUntil <= now) expiredTickets.delete(ticket);
+  }
+  for (const [ticket, retainUntil] of usedTickets) {
+    if (retainUntil <= now) usedTickets.delete(ticket);
   }
 }
 
@@ -894,11 +907,18 @@ const server = http.createServer((req, res) => {
 
     const ticket = randomBytes(32).toString("hex");
 
+    const issuedAt = Date.now();
     tickets.set(ticket, {
-      expires: Date.now() + TICKET_LIFETIME
+      issuedAt,
+      expires: issuedAt + TICKET_LIFETIME
     });
 
-    console.log("[AUTUMN WISP] Temporary ticket issued");
+    console.log(
+      "[AUTUMN WISP] Temporary ticket issued:",
+      ticket.slice(0, 8),
+      "lifetime=" + TICKET_LIFETIME / 1000 + "s",
+      "active=" + tickets.size
+    );
 
     return sendJSON(res, 200, {
       ticket,
@@ -988,16 +1008,41 @@ server.on("upgrade", (req, socket, head) => {
 
   const ticket = parsed.searchParams.get("ticket");
   const ticketData = ticket ? tickets.get(ticket) : null;
+  const ticketId = ticket ? ticket.slice(0, 8) : "missing";
+  const now = Date.now();
 
-  if (!ticketData || ticketData.expires <= Date.now()) {
-    console.log("[AUTUMN WS] Rejected: missing, expired, or invalid ticket");
-    if (ticket) tickets.delete(ticket);
+  if (!ticketData || ticketData.expires <= now) {
+    if (ticketData && ticketData.expires <= now) {
+      tickets.delete(ticket);
+      expiredTickets.set(ticket, now + 300_000);
+    }
+
+    const reason = !ticket
+      ? "missing"
+      : expiredTickets.has(ticket)
+        ? "expired"
+        : usedTickets.has(ticket)
+          ? "already-used"
+          : "unknown-or-not-issued";
+
+    console.log(
+      "[AUTUMN WS] Rejected:",
+      reason,
+      "ticket=" + ticketId,
+      "active=" + tickets.size
+    );
     socket.destroy();
     return;
   }
 
   // Single-use ticket
   tickets.delete(ticket);
+  usedTickets.set(ticket, now + 300_000);
+  console.log(
+    "[AUTUMN WS] Ticket accepted:",
+    ticketId,
+    "age=" + (now - ticketData.issuedAt) + "ms"
+  );
 
   // Do not forward the ticket in the Wisp request URL.
   req.url = parsed.pathname;
