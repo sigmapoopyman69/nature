@@ -904,19 +904,35 @@ function createBrowserTab() {
   return tab;
 }
 
-function activateBrowserTab(id) {
+function suspendBrowserTab(tab) {
+  if (!tab?.frame) return;
+  // Keep the last destination in tab.url, but navigate the hidden iframe away
+  // so its document, JS heap, media and decoded resources can be reclaimed.
+  tab.element.src = "about:blank";
+  tab.frame = null;
+  if (activeBrowserTabId === tab.id) frame = null;
+}
+
+function restoreActiveBrowserTab() {
+  const tab = browserTabs.find(item => item.id === activeBrowserTabId);
+  if (tab?.url && !tab.frame) navigate(tab.url, tab);
+}
+
+function activateBrowserTab(id, restore = true) {
   const tab = browserTabs.find(item => item.id === id);
   if (!tab) return;
   activeBrowserTabId = id;
-  frame = tab.frame;
   for (const item of browserTabs) {
     item.element.hidden = item.id !== id;
+    if (item.id !== id) suspendBrowserTab(item);
   }
+  frame = tab.frame;
   browserAddress.value = tab.url || "";
   browserStatus.textContent = tab.url
     ? "open · " + new URL(tab.url).hostname
     : "new tab · search or enter a website";
   renderBrowserTabs();
+  if (restore && tab.url && !tab.frame) navigate(tab.url, tab);
 }
 
 function closeBrowserTab(id) {
@@ -966,7 +982,7 @@ async function navigate(value, tab = null) {
     document.body.classList.add("app-active");
     document.querySelector("body > main").hidden = true;
     if (!tab) tab = browserTabs.find(item => item.id === activeBrowserTabId) || createBrowserTab();
-    activateBrowserTab(tab.id);
+    activateBrowserTab(tab.id, false);
     tab.url = target;
     tab.title = new URL(target).hostname;
     browserAddress.value = target;
@@ -1311,7 +1327,15 @@ function switchApp(app) {
   const isMusic = app === "music";
   const isPlaceholder = app === "placeholder";
   const isGames = app === "games";
+  const isBrowserApp = !isAI && !isChat && !isMusic && !isPlaceholder && !isGames;
   if (!isGames && (!gamesStage.hidden || gamesFrame)) stopGamesPlayer();
+  if (!isBrowserApp) {
+    for (const tab of browserTabs) suspendBrowserTab(tab);
+  }
+  if (!isPlaceholder && placeholderFrame) {
+    placeholderFrameElement.src = "about:blank";
+    placeholderFrame = null;
+  }
 
   aiWorkspace.hidden = !isAI;
   chatWorkspace.hidden = !isChat;
@@ -1342,6 +1366,7 @@ function switchApp(app) {
   if (isMusic) openMusicApp();
   if (isPlaceholder) openPlaceholderApp();
   if (isGames) openGamesApp();
+  if (isBrowserApp) restoreActiveBrowserTab();
 }
 
 async function openPlaceholderApp() {
