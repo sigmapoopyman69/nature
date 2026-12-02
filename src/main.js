@@ -36,6 +36,7 @@ let browserTabs = [];
 let activeBrowserTabId = null;
 let nextBrowserTabId = 1;
 let HistoryCompatibilityPluginClass = null;
+let MusicImageSuspendPluginClass = null;
 let UrlMetadataCodecPluginClass = null;
 let AutumnShieldPluginClass = null;
 let ScramjetUtilsAPI = null;
@@ -416,6 +417,73 @@ async function initializeRuntime() {
     // Restore it after request parsing so fetch metadata and redirects still
     // receive the original origin.
     HistoryCompatibilityPluginClass = HistoryCompatibilityPlugin;
+
+    // SoundCloud's hidden page keeps many large album-art and feed images decoded.
+    // Suspend only image resources while Music is not the active Autumn app;
+    // the SoundCloud document and audio player stay alive so playback continues.
+    class MusicImageSuspendPlugin extends ControllerAPI.ManagedPlugin {
+      constructor() {
+        super("autumn-music-image-suspend", []);
+      }
+
+      install(scramjetFrame) {
+        super.install(scramjetFrame);
+        this.tap(scramjetFrame.hooks.init.pre, context => {
+          if (!context.isTopLevel) return;
+          const pageWindow = context.window;
+          const pageDocument = pageWindow.document;
+          const saved = new WeakMap();
+          let suspended = Boolean(musicWorkspace.hidden);
+          const placeholder = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
+
+          const suspendImages = () => {
+            for (const element of pageDocument.querySelectorAll("img, picture source")) {
+              if (!saved.has(element)) {
+                saved.set(element, {
+                  src: element.getAttribute("src"),
+                  srcset: element.getAttribute("srcset")
+                });
+              }
+              element.removeAttribute("srcset");
+              if (element.tagName === "IMG") element.setAttribute("src", placeholder);
+              else element.removeAttribute("src");
+            }
+          };
+
+          const restoreImages = () => {
+            for (const element of pageDocument.querySelectorAll("img, picture source")) {
+              const original = saved.get(element);
+              if (!original) continue;
+              if (original.src === null) element.removeAttribute("src");
+              else element.setAttribute("src", original.src);
+              if (original.srcset === null) element.removeAttribute("srcset");
+              else element.setAttribute("srcset", original.srcset);
+              saved.delete(element);
+            }
+          };
+
+          const apply = () => {
+            if (suspended) suspendImages();
+            else restoreImages();
+          };
+
+          pageWindow.addEventListener("message", event => {
+            if (event.source !== pageWindow.parent || event.data?.type !== "autumn-music-image-suspend") return;
+            suspended = Boolean(event.data.suspended);
+            apply();
+          });
+
+          // SoundCloud dynamically inserts image nodes; strip their sources too
+          // while suspended, without polling or disturbing audio/media elements.
+          const observer = new pageWindow.MutationObserver(() => {
+            if (suspended) suspendImages();
+          });
+          observer.observe(pageDocument.documentElement, { childList: true, subtree: true });
+          apply();
+        });
+      }
+    }
+    MusicImageSuspendPluginClass = MusicImageSuspendPlugin;
 
     class UrlMetadataCodecPlugin extends ControllerAPI.ManagedPlugin {
       constructor() {
@@ -1226,6 +1294,17 @@ checkBackendHealth();
 
 // Fixed sidebar app launcher. There is no horizontal tab strip;
 // the selected app occupies the full workspace beside the permanent rail.
+function setMusicImagesSuspended(suspended) {
+  try {
+    musicFrameElement.contentWindow?.postMessage({
+      type: "autumn-music-image-suspend",
+      suspended: Boolean(suspended)
+    }, "*");
+  } catch (error) {
+    console.debug("[Autumn Music] Image suspension message could not be sent:", error);
+  }
+}
+
 function switchApp(app) {
   const isAI = app === "ai";
   const isChat = app === "chat";
@@ -1237,6 +1316,7 @@ function switchApp(app) {
   aiWorkspace.hidden = !isAI;
   chatWorkspace.hidden = !isChat;
   musicWorkspace.hidden = !isMusic;
+  setMusicImagesSuspended(!isMusic);
   placeholderWorkspace.hidden = !isPlaceholder;
   gamesWorkspace.hidden = !isGames;
   browserShell.hidden = isAI || isChat || isMusic || isPlaceholder || isGames || browserShell.dataset.hasNavigated !== "true";
@@ -1482,6 +1562,7 @@ async function openMusicApp() {
       musicFrame = controller.createFrame(musicFrameElement, {
         plugins: [
           new HistoryCompatibilityPluginClass(),
+          new MusicImageSuspendPluginClass(),
           new UrlMetadataCodecPluginClass(),
           new ScramjetUtilsAPI.UrlWatcherPlugin(() => {}),
           new ScramjetUtilsAPI.HttpCachePlugin()
