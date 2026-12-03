@@ -23,6 +23,7 @@ export class AutumnBackendContainer extends DurableObject {
 
   constructor(ctx, env) {
     super(ctx, env);
+    this.workerEnv = env;
 
     // Restore the idle timeout when a Durable Object wakes while its
     // associated container is already running.
@@ -65,7 +66,7 @@ export class AutumnBackendContainer extends DurableObject {
       };
 
       for (const key of CONTAINER_ENV_KEYS) {
-        const value = this.env[key];
+        const value = this.workerEnv[key];
         if (typeof value === "string" && value.length > 0) {
           containerEnv[key] = value;
         }
