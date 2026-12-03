@@ -4,16 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node index.js",
     "dev": "wrangler dev",
+    "build": "node --check worker.js",
     "deploy": "wrangler deploy",
-    "deploy:dry-run": "wrangler deploy --dry-run",
-    "build": "node --check worker.js && node --check index.js && node --check chat.js"
-  },
-  "dependencies": {
-    "@mercuryworkshop/wisp-js": "0.5.3",
-    "dotenv": "^16.4.7",
-    "ws": "^8.18.3"
+    "deploy:dry-run": "wrangler deploy --dry-run"
   },
   "devDependencies": {
     "wrangler": "^4.136.0"
