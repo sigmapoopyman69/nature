@@ -840,7 +840,7 @@ const server = http.createServer((req, res) => {
     const memory = process.memoryUsage();
     const body = JSON.stringify({
       status: "online",
-      service: "autumn-cloudflare-container",
+      service: "autumn-wisp",
       port: PORT,
       uptime_seconds: Math.round(process.uptime()),
       memory_mb: {
@@ -1101,7 +1101,7 @@ if (process.stdin && !process.stdin.destroyed) {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
-  console.log("AUTUMN BACKEND ONLINE (Cloudflare Container)");
+  console.log("AUTUMN WISP BACKEND ONLINE");
   console.log("Listening on 0.0.0.0:" + PORT);
   console.log("Frontend:", FRONTEND_ORIGIN);
   console.log("Health: /health");
