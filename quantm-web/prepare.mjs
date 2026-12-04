@@ -4,16 +4,19 @@ import path from "node:path";
 const root = path.resolve("public/quantm");
 const htmlPath = path.join(root, "index.html");
 const appPath = path.join(root, "js/app.js");
+const bridgeSource = path.resolve("quantm-web/web-native.js");
+
+fs.copyFileSync(bridgeSource, path.join(root, "js/web-native.js"));
 
 let html = fs.readFileSync(htmlPath, "utf8");
-html = html.replace(/<meta http-equiv="Content-Security-Policy"[\s\S]*?>\s*/i, "");
-html = html.replace(/<head>/i, '<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
-html = html.replace(/^\s*<script src="js\/persist\.js"><\/script>\s*$/m, "");
-html = html.replace(/^\s*<script src="js\/local-themes\.js"><\/script>\s*$/m, "");
+html = html.replace(/<meta http-equiv="Content-Security-Policy"[\\s\\S]*?>\\s*/i, "");
+html = html.replace(/<head>/i, '<head>\\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
+html = html.replace(/^\\s*<script src="js\\/persist\\.js"><\\/script>\\s*$/m, "");
+html = html.replace(/^\\s*<script src="js\\/local-themes\\.js"><\\/script>\\s*$/m, "");
 if (!html.includes('src="js/web-native.js"')) {
   html = html.replace(
     '<script type="module" src="js/app.js"></script>',
-    '<script src="js/web-native.js"></script>\n  <script type="module" src="js/app.js"></script>'
+    '<script src="js/web-native.js"></script>\\n  <script type="module" src="js/app.js"></script>'
   );
 }
 fs.writeFileSync(htmlPath, html);
@@ -23,15 +26,18 @@ app = app.replace("A desktop app for SoundCloud.", "Quantm's SoundCloud player, 
 app = app.replace("button('Sign in with SoundCloud', async () => {", "button('Open SoundCloud', async () => {");
 fs.writeFileSync(appPath, app);
 
-fs.writeFileSync(path.join(root, "UPSTREAM.md"), \`# Quantm browser port
-
-This directory is generated from [quantm-app/Quantm](https://github.com/quantm-app/Quantm).
-
-- Upstream revision: 33e5ee8259f1399c585d267f2a5038f02e96bfa4
-- License: GNU GPL v3.0; see LICENSE.
-- Browser adaptation: js/web-native.js replaces Electron's window.native bridge.
-- Desktop-only OS integrations are unavailable in the browser version.
-- The SoundCloud session token is stored in this tab's sessionStorage and is not sent to Autumn's backend.
-
-The original upstream README is retained as UPSTREAM-README.md.
-\`);
+const notice = [
+  "# Quantm browser port",
+  "",
+  "This directory is generated from https://github.com/quantm-app/Quantm.",
+  "",
+  "- Upstream revision: 33e5ee8259f1399c585d267f2a5038f02e96bfa4",
+  "- License: GNU GPL v3.0; see LICENSE.",
+  "- Browser adaptation: js/web-native.js replaces Electron's window.native bridge.",
+  "- Desktop-only OS integrations are unavailable in the browser version.",
+  "- The SoundCloud session token is stored in this tab's sessionStorage and is not sent to Autumn's backend.",
+  "",
+  "The original upstream README is retained as UPSTREAM-README.md.",
+  ""
+].join("\\n");
+fs.writeFileSync(path.join(root, "UPSTREAM.md"), notice);
