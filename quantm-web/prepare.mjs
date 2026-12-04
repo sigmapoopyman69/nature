@@ -13,6 +13,35 @@ html = html.replace(/<meta http-equiv="Content-Security-Policy"[\s\S]*?>\s*/i, "
 html = html.replace(/<head>/i, '<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
 html = html.replace(/^\s*<script src="js\/persist\.js"><\/script>\s*$/m, "");
 html = html.replace(/^\s*<script src="js\/local-themes\.js"><\/script>\s*$/m, "");
+// Show browser-side startup failures inside the iframe instead of leaving a black screen.
+const diagnostics = `
+<script>
+(() => {
+  const show = (label, detail) => {
+    const render = () => {
+      const app = document.getElementById("app");
+      if (!app) return;
+      app.innerHTML = "";
+      const panel = document.createElement("div");
+      panel.style.cssText = "min-height:100vh;display:grid;place-content:center;padding:32px;background:#101014;color:#f2f2f7;font:14px system-ui;white-space:pre-wrap;overflow-wrap:anywhere";
+      const title = document.createElement("h2");
+      title.textContent = "Quantm couldn't start";
+      const message = document.createElement("p");
+      message.textContent = label + ": " + String(detail || "Unknown startup error").slice(0, 1200);
+      const hint = document.createElement("p");
+      hint.textContent = "Reload Autumn and try Music again. If this keeps happening, share this message.";
+      panel.append(title, message, hint);
+      app.append(panel);
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render, { once: true });
+    else render();
+  };
+  window.addEventListener("error", event => show("Script error", event.message || event.filename || "Resource failed to load"));
+  window.addEventListener("unhandledrejection", event => show("Startup error", event.reason?.stack || event.reason?.message || event.reason));
+})();
+</script>`;
+if (!html.includes("Quantm couldn't start")) html = html.replace('<div id="app"></div>', '<div id="app"></div>\\n' + diagnostics);
+
 if (!html.includes('src="js/web-native.js"')) {
   html = html.replace(
     '<script type="module" src="js/app.js"></script>',
