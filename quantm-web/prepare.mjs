@@ -66,6 +66,23 @@ app = app.replace("A desktop app for SoundCloud.", "Quantm player adapted for th
 app = app.replace("button('Sign in with SoundCloud', async () => {", "button('Open SoundCloud', async () => {");
 fs.writeFileSync(appPath, app);
 
+
+// Guest playlist mode: keep Quantm's on-device playlists available, and route
+// the SoundCloud "Playlists" library tab to that local collection.
+const uiPath = path.join(root, "js/ui.js");
+let ui = fs.readFileSync(uiPath, "utf8");
+const soundCloudDialogGuard = "  if (external) return;";
+if (!ui.includes(soundCloudDialogGuard)) throw new Error("Add-to-playlist guest-mode insertion point not found");
+ui = ui.replace(soundCloudDialogGuard, "  if (external || window.native?.guestOnly) return;");
+fs.writeFileSync(uiPath, ui);
+
+const libraryPath = path.join(root, "js/views/library.js");
+let library = fs.readFileSync(libraryPath, "utf8");
+const libraryRoute = "  if (active === 'quantm') return quantmTab(content);";
+if (!library.includes(libraryRoute)) throw new Error("Guest playlist library insertion point not found");
+library = library.replace(libraryRoute, "  if (active === 'quantm' || (active === 'playlists' && window.native?.guestOnly)) return quantmTab(content);");
+fs.writeFileSync(libraryPath, library);
+
 // HLS.js resolves playlist segments independently of the initial stream URL.
 // Wrap its loader so every manifest, key and media-segment request also uses Autumn.
 const playerPath = path.join(root, "js/player.js");
