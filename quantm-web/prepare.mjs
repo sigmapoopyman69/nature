@@ -93,6 +93,24 @@ if (!library.includes(libraryRoute)) throw new Error("Guest playlist library ins
 library = library.replace(libraryRoute, "  if (active === 'quantm' || (active === 'playlists' && window.native?.guestOnly)) return quantmTab(content);");
 fs.writeFileSync(libraryPath, library);
 
+// Bust stale browser/module caches after updating the generated Quantm UI.
+const uiVersion = "036cba2";
+fs.copyFileSync(path.join(root, "js/ui.js"), path.join(root, "js/ui-" + uiVersion + ".js"));
+for (const dir of [path.join(root, "js"), path.join(root, "js/views"), path.join(root, "js/packs")]) {
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith(".js") || name === "ui.js" || name === "ui-" + uiVersion + ".js") continue;
+    const file = path.join(dir, name);
+    let source = fs.readFileSync(file, "utf8");
+    source = source.replaceAll("'./ui.js'", "'./ui-" + uiVersion + ".js'")
+                   .replaceAll('"./ui.js"', '"./ui-' + uiVersion + '.js"')
+                   .replaceAll("'../ui.js'", "'../ui-" + uiVersion + ".js'")
+                   .replaceAll('"../ui.js"', '"../ui-' + uiVersion + '.js"');
+    fs.writeFileSync(file, source);
+  }
+}
+html = fs.readFileSync(htmlPath, "utf8").replace('src="js/app.js"', 'src="js/app.js?v=' + uiVersion + '"');
+fs.writeFileSync(htmlPath, html);
+
 // HLS.js resolves playlist segments independently of the initial stream URL.
 // Wrap its loader so every manifest, key and media-segment request also uses Autumn.
 const playerPath = path.join(root, "js/player.js");
