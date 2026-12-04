@@ -10,13 +10,12 @@
   let clientIdPromise = null;
   const visibilityListeners = new Set();
 
-  function readAuth() {
-    try {
-      const token = sessionStorage.getItem(TOKEN_KEY) || "";
-      const clientId = sessionStorage.getItem(CLIENT_KEY) || "";
-      return token && clientId ? { token, clientId } : null;
-    } catch { return null; }
-  }
+  // This build is guest-only. Discard any credentials left by an earlier test build.
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(CLIENT_KEY);
+  } catch {}
+  function readAuth() { return null; }
 
   async function findClientId() {
     const home = await fetch("https://soundcloud.com/", { credentials: "omit", cache: "no-store" });
@@ -142,31 +141,13 @@
   const bridge = {
     auth: {
       status: async () => ({ loggedIn: true, guest: !readAuth(), unreadable: false }),
-      login: async () => {
-        window.open("https://soundcloud.com/", "_blank", "noopener,noreferrer");
-        return false;
-      },
+      login: async () => false,
       logout: async () => {
         try { sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(CLIENT_KEY); } catch {}
         return true;
       },
       note: async () => true,
-      setManual: async (token, clientId) => {
-        const cleanToken = String(token || "").trim();
-        let cleanId = String(clientId || "").trim();
-        if (!cleanToken || cleanToken.length > 512 || /\s/.test(cleanToken) || /[\u0000-\u001f\u007f]/.test(cleanToken)) return false;
-        if (cleanId && !/^[a-zA-Z0-9]{32}$/.test(cleanId)) return false;
-        try {
-          if (!cleanId) cleanId = await getClientId();
-          if (!/^[a-zA-Z0-9]{32}$/.test(cleanId)) return false;
-          sessionStorage.setItem(TOKEN_KEY, cleanToken);
-          sessionStorage.setItem(CLIENT_KEY, cleanId);
-          return true;
-        } catch (error) {
-          console.warn("[Quantm Web] Sign-in setup failed:", error);
-          return false;
-        }
-      }
+      setManual: async () => false
     },
     api,
     humanCheck: async url => {
