@@ -202,7 +202,7 @@
     info: async () => ({ name: "Quantm Web", version: "1.2.7-web" }),
     lab: {
       recipes: async () => {
-        const response = await fetch("../data/lab-recipes.json", { cache: "force-cache" });
+        const response = await fetch("data/lab-recipes.json", { cache: "force-cache" });
         if (!response.ok) throw new Error("Could not load Quantm Lab recipes.");
         return response.json();
       }
