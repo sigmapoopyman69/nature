@@ -9,14 +9,14 @@ const bridgeSource = path.resolve("quantm-web/web-native.js");
 fs.copyFileSync(bridgeSource, path.join(root, "js/web-native.js"));
 
 let html = fs.readFileSync(htmlPath, "utf8");
-html = html.replace(/<meta http-equiv="Content-Security-Policy"[\\s\\S]*?>\\s*/i, "");
-html = html.replace(/<head>/i, '<head>\\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
-html = html.replace(/^\\s*<script src="js\\/persist\\.js"><\\/script>\\s*$/m, "");
-html = html.replace(/^\\s*<script src="js\\/local-themes\\.js"><\\/script>\\s*$/m, "");
+html = html.replace(/<meta http-equiv="Content-Security-Policy"[\s\S]*?>\s*/i, "");
+html = html.replace(/<head>/i, '<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
+html = html.replace(/^\s*<script src="js\/persist\.js"><\/script>\s*$/m, "");
+html = html.replace(/^\s*<script src="js\/local-themes\.js"><\/script>\s*$/m, "");
 if (!html.includes('src="js/web-native.js"')) {
   html = html.replace(
     '<script type="module" src="js/app.js"></script>',
-    '<script src="js/web-native.js"></script>\\n  <script type="module" src="js/app.js"></script>'
+    '<script src="js/web-native.js"></script>\n  <script type="module" src="js/app.js"></script>'
   );
 }
 fs.writeFileSync(htmlPath, html);
@@ -39,5 +39,5 @@ const notice = [
   "",
   "The original upstream README is retained as UPSTREAM-README.md.",
   ""
-].join("\\n");
+].join("\n");
 fs.writeFileSync(path.join(root, "UPSTREAM.md"), notice);
