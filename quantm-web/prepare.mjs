@@ -71,7 +71,19 @@ fs.writeFileSync(appPath, app);
 // the SoundCloud "Playlists" library tab to that local collection.
 const uiPath = path.join(root, "js/ui.js");
 let ui = fs.readFileSync(uiPath, "utf8");
-const soundCloudDialogGuard = "  if (external) return;";
+const guestPlaylistPatch = [
+  ["  const external = isExternal(track);", "  const external = isExternal(track);\\n  const guestOnly = window.native?.guestOnly === true;"],
+  ["    external ? null : h('h3', 'SoundCloud playlists'),", "    external || guestOnly ? null : h('h3', 'SoundCloud playlists'),"],
+  ["    external ? null : filter,", "    external || guestOnly ? null : filter,"],
+  ["    external ? null : listEl,", "    external || guestOnly ? null : listEl,"],
+  ["    external ? null : h('div.atp-create',", "    external || guestOnly ? null : h('div.atp-create',"],
+  ["  if (external) return;", "  if (external || guestOnly) return;"]
+];
+for (const [from,to] of guestPlaylistPatch) {
+  if (!ui.includes(from)) throw new Error("Missing expected Quantm guest playlist UI fragment: "+from);
+  ui = ui.replace(from,to);
+}
+fs.writeFileSync(uiPath, ui);
 if (!ui.includes(soundCloudDialogGuard)) throw new Error("Add-to-playlist guest-mode insertion point not found");
 ui = ui.replace(soundCloudDialogGuard, "  if (external || window.native?.guestOnly) return;");
 fs.writeFileSync(uiPath, ui);
