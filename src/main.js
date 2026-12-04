@@ -1634,7 +1634,7 @@ async function openMusicApp() {
         });
       }
       musicFrame = true;
-      musicFrameElement.src = new URL("quantm/index.html", location.origin + BASE).href;
+      musicFrameElement.src = new URL("quantm/index.html?v=21bbe334", location.origin + BASE).href;
     } catch (error) {
       musicFrame = null;
       console.error("[Autumn Music]", error);
