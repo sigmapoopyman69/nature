@@ -189,6 +189,7 @@
       setManual: async () => false
     },
     api,
+    proxyUrl,
     humanCheck: async url => {
       if (typeof url === "string" && /^https:\/\/([a-z0-9-]+\.)*soundcloud\.com\//i.test(url)) {
         window.open(url, "_blank", "noopener,noreferrer");
