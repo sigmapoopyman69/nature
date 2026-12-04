@@ -72,7 +72,7 @@ fs.writeFileSync(appPath, app);
 const uiPath = path.join(root, "js/ui.js");
 let ui = fs.readFileSync(uiPath, "utf8");
 const guestPlaylistPatch = [
-  ["  const external = isExternal(track);", "  const external = isExternal(track);\\n  const guestOnly = window.native?.guestOnly === true;"],
+  ["  const external = isExternal(track);", "  const external = isExternal(track);\n  const guestOnly = window.native?.guestOnly === true;"],
   ["    external ? null : h('h3', 'SoundCloud playlists'),", "    external || guestOnly ? null : h('h3', 'SoundCloud playlists'),"],
   ["    external ? null : filter,", "    external || guestOnly ? null : filter,"],
   ["    external ? null : listEl,", "    external || guestOnly ? null : listEl,"],
