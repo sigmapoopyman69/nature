@@ -9,6 +9,40 @@
   const API_ORIGIN = "https://api-v2.soundcloud.com";
   let clientIdPromise = null;
   const visibilityListeners = new Set();
+  const pendingProxyUrls = new Map();
+  let proxyRequestId = 0;
+
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent || event.origin !== location.origin ||
+        event.data?.type !== "autumn-quantm-route-url-result") return;
+    const pending = pendingProxyUrls.get(event.data.id);
+    if (!pending) return;
+    pendingProxyUrls.delete(event.data.id);
+    if (event.data.error) pending.reject(new Error(event.data.error));
+    else pending.resolve(event.data.url);
+  });
+
+  function proxyUrl(value) {
+    const url = new URL(value, location.href);
+    if (url.origin === location.origin &&
+        url.pathname.includes("/~/sj/")) return Promise.resolve(url.href);
+    const id = ++proxyRequestId;
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pendingProxyUrls.delete(id);
+        reject(new Error("Autumn proxy did not respond in time."));
+      }, 20000);
+      pendingProxyUrls.set(id, {
+        resolve: result => { clearTimeout(timeout); resolve(result); },
+        reject: error => { clearTimeout(timeout); reject(error); }
+      });
+      window.parent.postMessage({ type: "autumn-quantm-route-url", id, url: url.href }, location.origin);
+    });
+  }
+
+  async function autumnFetch(url, options = {}) {
+    return fetch(await proxyUrl(url), options);
+  }
 
   // This build is guest-only. Discard any credentials left by an earlier test build.
   try {
@@ -18,7 +52,7 @@
   function readAuth() { return null; }
 
   async function findClientId() {
-    const home = await fetch("https://soundcloud.com/", { credentials: "omit", cache: "no-store" });
+    const home = await autumnFetch("https://soundcloud.com/", { credentials: "omit", cache: "no-store" });
     if (!home.ok) throw new Error("Could not load SoundCloud to find its public client id.");
     const html = await home.text();
     const scripts = [...html.matchAll(/<script[^>]+src="(https:\/\/[a-z0-9-]+\.sndcdn\.com\/[^"]+\.js)"/g)]
@@ -26,7 +60,7 @@
     for (let i = 0; i < scripts.length; i += 4) {
       const found = await Promise.all(scripts.slice(i, i + 4).map(async src => {
         try {
-          const response = await fetch(src, { credentials: "omit", cache: "no-store" });
+          const response = await autumnFetch(src, { credentials: "omit", cache: "no-store" });
           if (!response.ok) return null;
           const match = (await response.text()).match(/client_id\s*[:=]\s*"([a-zA-Z0-9]{32})"/);
           return match ? match[1] : null;
@@ -85,13 +119,18 @@
         headers["Content-Type"] = "application/json";
         body = JSON.stringify(request.body);
       }
-      const response = await fetch(url.href, {
+      const response = await autumnFetch(url.href, {
         method, headers, body, credentials: "omit", cache: "no-store"
       });
       const raw = await response.text();
       let data = null;
       try { data = raw ? JSON.parse(raw) : null; }
       catch { data = { error: "invalid_response", message: raw.slice(0, 500) }; }
+      // SoundCloud's stream resolver returns the actual CDN URL here. Route it
+      // through the same Autumn frame before handing it to the audio player.
+      if (data && typeof data.url === "string" && /^https?:\/\//i.test(data.url)) {
+        data.url = await proxyUrl(data.url);
+      }
       return { ok: response.ok, status: response.status, data };
     } catch (error) {
       return { ok: false, status: 0, data: { error: "network", message: error?.message || String(error) } };
@@ -102,7 +141,7 @@
     try {
       const parsed = new URL(url);
       if (parsed.protocol !== "https:" || !(parsed.hostname === "sndcdn.com" || parsed.hostname.endsWith(".sndcdn.com"))) return null;
-      const response = await fetch(parsed.href, { credentials: "omit", cache: "force-cache" });
+      const response = await autumnFetch(parsed.href, { credentials: "omit", cache: "force-cache" });
       return response.ok ? await response.json() : null;
     } catch { return null; }
   }
