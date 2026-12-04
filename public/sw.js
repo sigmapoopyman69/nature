@@ -9,8 +9,15 @@ const AUTUMN_PROXY_PREFIX = new URL("./~/sj/", self.location.href).pathname;
 
 self.addEventListener("fetch", (event) => {
   const pathname = new URL(event.request.url).pathname;
-  const isAutumnProxyRequest = pathname.startsWith(AUTUMN_PROXY_PREFIX);
 
+  // Quantm is served as a local same-origin static app inside its iframe.
+  // Never pass its document/assets through Scramjet's routing decision:
+  // stale frame registrations can otherwise treat the local app as a
+  // proxied destination and leave the iframe with a blank page.
+  const QUANTM_STATIC_PREFIX = new URL("./quantm/", self.location.href).pathname;
+  if (pathname.startsWith(QUANTM_STATIC_PREFIX)) return;
+
+  const isAutumnProxyRequest = pathname.startsWith(AUTUMN_PROXY_PREFIX);
   if (isAutumnProxyRequest || $scramjetController.shouldRoute(event)) {
     event.respondWith($scramjetController.route(event));
   }
