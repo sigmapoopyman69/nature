@@ -51,7 +51,7 @@ if (!html.includes('src="js/web-native.js"')) {
 fs.writeFileSync(htmlPath, html);
 
 let app = fs.readFileSync(appPath, "utf8");
-app = app.replace("A desktop app for SoundCloud.", "Quantm's SoundCloud player, adapted for Autumn's browser workspace.");
+app = app.replace("A desktop app for SoundCloud.", "Quantm player adapted for the Autumn browser workspace.");
 app = app.replace("button('Sign in with SoundCloud', async () => {", "button('Open SoundCloud', async () => {");
 fs.writeFileSync(appPath, app);
 
