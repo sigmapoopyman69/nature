@@ -66,6 +66,31 @@ app = app.replace("A desktop app for SoundCloud.", "Quantm player adapted for th
 app = app.replace("button('Sign in with SoundCloud', async () => {", "button('Open SoundCloud', async () => {");
 fs.writeFileSync(appPath, app);
 
+// HLS.js resolves playlist segments independently of the initial stream URL.
+// Wrap its loader so every manifest, key and media-segment request also uses Autumn.
+const playerPath = path.join(root, "js/player.js");
+let player = fs.readFileSync(playerPath, "utf8");
+const hlsMarker = "      const hls = new window.Hls(options);";
+const hlsPatch = `      if (window.native?.proxyUrl && window.Hls.DefaultConfig.loader && !window.Hls.__autumnLoaderInstalled) {
+        const BaseLoader = window.Hls.DefaultConfig.loader;
+        class AutumnRoutedLoader extends BaseLoader {
+          load(context, config, callbacks) {
+            window.native.proxyUrl(context.url).then(routedUrl => {
+              context.url = routedUrl;
+              super.load(context, config, callbacks);
+            }).catch(error => {
+              callbacks.onError({ code: 0, text: error?.message || "Autumn proxy failed" }, context, null);
+            });
+          }
+        }
+        window.Hls.DefaultConfig.loader = AutumnRoutedLoader;
+        window.Hls.__autumnLoaderInstalled = true;
+      }
+      const hls = new window.Hls(options);`;
+if (!player.includes(hlsMarker)) throw new Error("HLS loader insertion point not found in Quantm player.js");
+player = player.replace(hlsMarker, hlsPatch);
+fs.writeFileSync(playerPath, player);
+
 const notice = [
   "# Quantm browser port",
   "",
