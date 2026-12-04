@@ -36,7 +36,7 @@ const diagnostics = `
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render, { once: true });
     else render();
   };
-  window.addEventListener("error", event => show("Script error", event.message || event.filename || "Resource failed to load"));
+  window.addEventListener("error", event => show("Script error", [event.message || "Resource failed to load", event.filename ? event.filename + ":" + event.lineno + ":" + event.colno : ""].filter(Boolean).join("\\n")));
   window.addEventListener("unhandledrejection", event => show("Startup error", event.reason?.stack || event.reason?.message || event.reason));
 })();
 </script>`;
