@@ -178,6 +178,7 @@
   document.addEventListener("visibilitychange", () => setHidden(document.hidden));
 
   const bridge = {
+    guestOnly: true,
     auth: {
       status: async () => ({ loggedIn: true, guest: !readAuth(), unreadable: false }),
       login: async () => false,
