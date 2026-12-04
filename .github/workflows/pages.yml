@@ -52,6 +52,16 @@ jobs:
           cd adblock-wasm
           wasm-pack build --target web --release --out-dir ../public/adblock/wasm
 
+      - name: prepare Quantm browser player
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/quantm-app/Quantm.git /tmp/quantm
+          git -C /tmp/quantm checkout 33e5ee8259f1399c585d267f2a5038f02e96bfa4
+          mkdir -p public/quantm
+          cp -R /tmp/quantm/src/. public/quantm/
+          cp /tmp/quantm/LICENSE public/quantm/LICENSE
+          cp /tmp/quantm/README.md public/quantm/UPSTREAM-README.md
+          node quantm-web/prepare.mjs
+
       - name: build autumn
         run: npm run build
 

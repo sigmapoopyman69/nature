@@ -1316,8 +1316,12 @@ function setMusicImagesSuspended(suspended) {
       type: "autumn-music-image-suspend",
       suspended: Boolean(suspended)
     }, "*");
+    musicFrameElement.contentWindow?.postMessage({
+      type: "autumn-music-visibility",
+      hidden: Boolean(suspended)
+    }, "*");
   } catch (error) {
-    console.debug("[Autumn Music] Image suspension message could not be sent:", error);
+    console.debug("[Autumn Music] Visibility message could not be sent:", error);
   }
 }
 
@@ -1593,7 +1597,7 @@ async function openMusicApp() {
           new ScramjetUtilsAPI.HttpCachePlugin()
         ]
       });
-      musicFrame.go("https://soundcloud.com/");
+      musicFrame.go(new URL("quantm/index.html", location.origin + BASE).href);
     } catch (error) {
       console.error("[Autumn Music]", error);
       const message = document.createElement("div");
