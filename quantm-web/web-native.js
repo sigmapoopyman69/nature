@@ -60,14 +60,27 @@
 
   async function api(request) {
     const auth = readAuth();
-    if (!auth) return { ok: false, status: 401, data: { error: "not_logged_in" } };
     const method = String(request?.method || "GET").toUpperCase();
+    const resource = String(request?.resource || "");
     if (!["GET", "POST", "PUT", "DELETE"].includes(method) || typeof request?.resource !== "string") {
       return { ok: false, status: 400, data: { error: "bad_request" } };
     }
+    // Guest mode: public SoundCloud catalog endpoints work with a public client_id.
+    // Account-specific endpoints return empty guest data; write actions require sign-in.
+    if (!auth && method !== "GET) {
+      return { ok: false, status: 401, data: { error: "sign_in_required" } };
+    }
+    if (!auth && resource === "me") {
+      return { ok: true, status: 200, data: { id: 0, username: "Guest", permalink: "", avatar_url: null } };
+    }
+    if (!auth && /^me\\//.test(resource)) {
+      return { ok: true, status: 200, data: { collection: [], next_href: null } };
+    }
     try {
-      const url = buildApiUrl(request.resource, request.params, auth.clientId);
-      const headers = { Accept: "application/json", Authorization: "OAuth " + auth.token };
+      const clientId = auth?.clientId || await getClientId();
+      const url = buildApiUrl(resource, request.params, clientId);
+      const headers = { Accept: "application/json" };
+      if (auth) headers.Authorization = "OAuth " + auth.token;
       let body;
       if (request.body !== undefined && method !== "GET") {
         headers["Content-Type"] = "application/json";
@@ -128,7 +141,7 @@
 
   const bridge = {
     auth: {
-      status: async () => ({ loggedIn: !!readAuth(), unreadable: false }),
+      status: async () => ({ loggedIn: true, guest: !readAuth(), unreadable: false }),
       login: async () => {
         window.open("https://soundcloud.com/", "_blank", "noopener,noreferrer");
         return false;
