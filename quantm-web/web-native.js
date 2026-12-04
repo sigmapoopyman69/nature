@@ -150,7 +150,7 @@
     try {
       const parsed = new URL(url);
       if (parsed.protocol !== "https:" || !(parsed.hostname === "sndcdn.com" || parsed.hostname.endsWith(".sndcdn.com"))) return null;
-      const response = await fetch(parsed.href, { credentials: "omit", cache: "force-cache" });
+      const response = await autumnFetch(parsed.href, { credentials: "omit", cache: "force-cache" });
       if (!response.ok) return null;
       const type = response.headers.get("content-type") || "image/jpeg";
       if (!/^image\//i.test(type)) return null;
