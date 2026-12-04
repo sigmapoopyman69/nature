@@ -51,6 +51,17 @@ if (!html.includes('src="js/web-native.js"')) {
 fs.writeFileSync(htmlPath, html);
 
 let app = fs.readFileSync(appPath, "utf8");
+// Guest-only build: remove account/profile actions from the user menu.
+const menuStart = app.indexOf("  const meAvatar = h('button.me-btn'");
+const menuEnd = app.indexOf("\n\n  const topbar", menuStart);
+if (menuStart !== -1 && menuEnd !== -1) {
+  app = app.slice(0, menuStart) + `  const meAvatar = h('button.me-btn', { title: 'Guest mode', onclick: (e) => menu([
+    { label: 'Guest mode', icon: 'user' },
+    'separator',
+    { label: 'Theme & colors', icon: 'palette', onclick: () => go('#/settings/theme') },
+    { label: 'Settings', icon: 'settings', onclick: () => go('#/settings') }
+  ], e) }, avatar(store.me, 32));` + app.slice(menuEnd);
+}
 app = app.replace("A desktop app for SoundCloud.", "Quantm player adapted for the Autumn browser workspace.");
 app = app.replace("button('Sign in with SoundCloud', async () => {", "button('Open SoundCloud', async () => {");
 fs.writeFileSync(appPath, app);
