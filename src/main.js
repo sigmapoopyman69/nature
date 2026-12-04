@@ -1586,23 +1586,18 @@ async function openMusicApp() {
   if (musicOpenPromise) return musicOpenPromise;
   musicOpenPromise = (async () => {
     try {
+      // Quantm is a local static web app, not a remote browsing destination.
+      // Load it directly instead of wrapping it in Scramjet: proxying a
+      // same-origin app URL causes Scramjet's origin-escape guard to abort.
       browserStatus.textContent = "starting Autumn Music...";
-      await initializeRuntime();
-      musicFrame = controller.createFrame(musicFrameElement, {
-        plugins: [
-          new HistoryCompatibilityPluginClass(),
-          new MusicImageSuspendPluginClass(),
-          new UrlMetadataCodecPluginClass(),
-          new ScramjetUtilsAPI.UrlWatcherPlugin(() => {}),
-          new ScramjetUtilsAPI.HttpCachePlugin()
-        ]
-      });
-      musicFrame.go(new URL("quantm/index.html", location.origin + BASE).href);
+      musicFrame = true;
+      musicFrameElement.src = new URL("quantm/index.html", location.origin + BASE).href;
     } catch (error) {
+      musicFrame = null;
       console.error("[Autumn Music]", error);
       const message = document.createElement("div");
       message.className = "music-error";
-      message.textContent = "yo its a bug I can't fix rn just refresh and try again";
+      message.textContent = "Music could not start. Refresh Autumn and try again.";
       musicWorkspace.replaceChildren(message);
     } finally {
       musicOpenPromise = null;
