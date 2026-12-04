@@ -67,13 +67,13 @@
     }
     // Guest mode: public SoundCloud catalog endpoints work with a public client_id.
     // Account-specific endpoints return empty guest data; write actions require sign-in.
-    if (!auth && method !== "GET" {
+    if (!auth && method !== "GET") {
       return { ok: false, status: 401, data: { error: "sign_in_required" } };
     }
     if (!auth && resource === "me") {
       return { ok: true, status: 200, data: { id: 0, username: "Guest", permalink: "", avatar_url: null } };
     }
-    if (!auth && /^me\\//.test(resource)) {
+    if (!auth && /^me\//.test(resource)) {
       return { ok: true, status: 200, data: { collection: [], next_href: null } };
     }
     try {
