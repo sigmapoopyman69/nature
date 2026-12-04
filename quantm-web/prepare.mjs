@@ -84,9 +84,7 @@ for (const [from,to] of guestPlaylistPatch) {
   ui = ui.replace(from,to);
 }
 fs.writeFileSync(uiPath, ui);
-if (!ui.includes(soundCloudDialogGuard)) throw new Error("Add-to-playlist guest-mode insertion point not found");
-ui = ui.replace(soundCloudDialogGuard, "  if (external || window.native?.guestOnly) return;");
-fs.writeFileSync(uiPath, ui);
+
 
 const libraryPath = path.join(root, "js/views/library.js");
 let library = fs.readFileSync(libraryPath, "utf8");
