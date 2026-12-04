@@ -1092,6 +1092,41 @@ const placeholderFrameElement = document.getElementById("placeholderFrame");
 const musicFrameElement = document.getElementById("musicFrame");
 let musicFrame = null;
 let musicOpenPromise = null;
+let musicNetworkFrame = null;
+
+function routeQuantmRequestUrl(value) {
+  if (!controller || !musicNetworkFrame || !window.$scramjet?.rewriteUrl) {
+    throw new Error("Autumn's proxy transport is not ready.");
+  }
+  const target = new URL(value, location.href);
+  if (target.origin === location.origin &&
+      target.pathname.startsWith(new URL(musicNetworkFrame.prefix, location.href).pathname)) {
+    return target.href;
+  }
+  const rewritten = window.$scramjet.rewriteUrl(target.href, musicNetworkFrame.context, {
+    origin: new URL(location.href),
+    base: new URL(location.href)
+  });
+  const routed = new URL(rewritten, location.href);
+  const expectedPrefix = new URL(musicNetworkFrame.prefix, location.href).pathname;
+  if (routed.origin !== location.origin || !routed.pathname.startsWith(expectedPrefix)) {
+    throw new Error("Autumn could not create a routed music request.");
+  }
+  return routed.href;
+}
+
+window.addEventListener("message", event => {
+  if (event.source !== musicFrameElement.contentWindow ||
+      event.origin !== location.origin ||
+      event.data?.type !== "autumn-quantm-route-url") return;
+  const { id, url } = event.data;
+  try {
+    const routedUrl = routeQuantmRequestUrl(url);
+    event.source.postMessage({ type: "autumn-quantm-route-url-result", id, url: routedUrl }, location.origin);
+  } catch (error) {
+    event.source.postMessage({ type: "autumn-quantm-route-url-result", id, error: error?.message || String(error) }, location.origin);
+  }
+});
 let gamesFrame = null;
 let gamesCatalogPromise = null;
 let gamesCatalogItems = [];
@@ -1586,10 +1621,18 @@ async function openMusicApp() {
   if (musicOpenPromise) return musicOpenPromise;
   musicOpenPromise = (async () => {
     try {
-      // Quantm is a local static web app, not a remote browsing destination.
-      // Load it directly instead of wrapping it in Scramjet: proxying a
-      // same-origin app URL causes Scramjet's origin-escape guard to abort.
-      browserStatus.textContent = "starting Autumn Music...";
+      // Keep Quantm's local UI on GitHub Pages, but send its SoundCloud API,
+      // artwork, waveform and audio requests through Autumn's Scramjet/Wisp transport.
+      browserStatus.textContent = "starting Autumn Music's secure transport...";
+      await initializeRuntime();
+      if (!musicNetworkFrame) {
+        musicNetworkFrame = controller.createFrame(document.createElement("iframe"), {
+          plugins: [
+            new AutumnShieldPluginClass(),
+            new ScramjetUtilsAPI.HttpCachePlugin()
+          ]
+        });
+      }
       musicFrame = true;
       musicFrameElement.src = new URL("quantm/index.html", location.origin + BASE).href;
     } catch (error) {
