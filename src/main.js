@@ -1542,15 +1542,17 @@ async function openMusicApp() {
       browserStatus.textContent = "starting Autumn Music's secure transport...";
       await initializeRuntime();
       if (!musicNetworkFrame) {
-        musicNetworkFrame = controller.createFrame(musicFrameElement, {
-          // Keep Quantm's audio, artwork and UI running normally when switching tabs.
+        // Use a detached Scramjet frame only as the URL-rewriting context.
+        // Quantm's own Pages UI must load directly in the visible iframe:
+        // navigating a Scramjet frame to this same-origin URL is rejected.
+        musicNetworkFrame = controller.createFrame(document.createElement("iframe"), {
           plugins: [
             new ScramjetUtilsAPI.HttpCachePlugin()
           ]
         });
       }
       musicFrame = true;
-      musicNetworkFrame.go(new URL("quantm/index.html?v=21bbe334", location.origin + BASE).href);
+      musicFrameElement.src = new URL("quantm/index.html?v=21bbe334", location.origin + BASE).href;
     } catch (error) {
       musicFrame = null;
       console.error("[Autumn Music]", error);
