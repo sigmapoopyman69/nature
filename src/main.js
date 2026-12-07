@@ -1627,8 +1627,9 @@ async function openMusicApp() {
       await initializeRuntime();
       if (!musicNetworkFrame) {
         musicNetworkFrame = controller.createFrame(document.createElement("iframe"), {
+          // Quantm's audio, manifests and artwork should not be delayed or
+          // altered by Autumn Shield. Keep the proxy transport and HTTP cache.
           plugins: [
-            new AutumnShieldPluginClass(),
             new ScramjetUtilsAPI.HttpCachePlugin()
           ]
         });
