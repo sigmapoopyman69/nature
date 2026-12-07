@@ -92,6 +92,55 @@ const libraryRoute = "  if (active === 'quantm') return quantmTab(content);";
 if (!library.includes(libraryRoute)) throw new Error("Guest playlist library insertion point not found");
 library = library.replace(libraryRoute, "  if (active === 'quantm' || (active === 'playlists' && window.native?.guestOnly)) return quantmTab(content);");
 fs.writeFileSync(libraryPath, library);
+ 
+// Add guest-friendly import of public playlists from a SoundCloud profile.
+const localPlaylistPath = path.join(root, "js/views/local-playlist.js");
+let localPlaylist = fs.readFileSync(localPlaylistPath, "utf8");
+const localPlaylistMarker = "export function quantmTab(content) {";
+const publicImportFunction = String.raw`
+async function importSoundCloudProfile() {
+  const entered = await promptDialog('Import public SoundCloud playlists', { label: 'SoundCloud username or profile URL', confirmLabel: 'Find playlists' });
+  if (!entered) return;
+  const value = entered.trim().replace(/^@/, '');
+  if (!value || value.length > 300) return toast('Enter a valid SoundCloud username or profile URL', 'error');
+  let profileUrl;
+  try {
+    profileUrl = /^https?:\\/\\//i.test(value) ? new URL(value) : new URL('https://soundcloud.com/' + encodeURIComponent(value));
+    if (profileUrl.protocol !== 'https:' || !(profileUrl.hostname === 'soundcloud.com' || profileUrl.hostname.endsWith('.soundcloud.com'))) throw new Error('Use a SoundCloud profile URL or username.');
+  } catch (error) { return toast(error.message || 'Invalid SoundCloud profile', 'error'); }
+  try {
+    const user = await api.resolve(profileUrl.href);
+    if (!user || user.kind !== 'user' || !Number.isSafeInteger(user.id)) throw new Error('Could not find that public SoundCloud profile.');
+    const pager = api.userPlaylists(user.id);
+    const playlists = [];
+    for (let page = 0; !pager.done && page < 20; page++) playlists.push(...await pager.next());
+    const unique = playlists.filter((item, index, all) => item && Number.isSafeInteger(item.id) && all.findIndex(other => other && other.id === item.id) === index && item.sharing !== 'private');
+    if (!unique.length) return toast('No public playlists found on that profile.');
+    const limit = unique.slice(0, 30);
+    let imported = 0;
+    let failed = 0;
+    for (const item of limit) {
+      try {
+        const full = await api.playlist(item.id);
+        if (!full || !Array.isArray(full.tracks) || !full.tracks.length) continue;
+        local.create(full.title || item.title || 'SoundCloud playlist', full.tracks);
+        imported++;
+      } catch { failed++; }
+    }
+    if (imported) toast('Imported ' + imported + ' public playlist' + (imported === 1 ? '' : 's') + ' from ' + (user.username || 'SoundCloud'));
+    else toast(failed ? 'Could not import those playlists. Try again later.' : 'No playable tracks found in those public playlists.', 'error');
+    if (unique.length > 30) toast('Imported up to 30 playlists at a time.');
+  } catch (error) { toast(error.message || 'Could not import SoundCloud playlists', 'error'); }
+}
+`;
+if (!localPlaylist.includes(localPlaylistMarker)) throw new Error("Public playlist import insertion point missing in Quantm local playlist view");
+localPlaylist = localPlaylist.replace(localPlaylistMarker, publicImportFunction + "\\n" + localPlaylistMarker);
+const importButton = "button('Import from Spotify', openSpotifyImport, 'btn-outline', 'download'), button('Import', () => input.click(), 'btn-outline')";
+const importButtonReplacement = "button('Import from SoundCloud', importSoundCloudProfile, 'btn-outline', 'users'), button('Import from Spotify', openSpotifyImport, 'btn-outline', 'download'), button('Import', () => input.click(), 'btn-outline')";
+if (!localPlaylist.includes(importButton)) throw new Error("Public playlist import button insertion point missing in Quantm local playlist view");
+localPlaylist = localPlaylist.replace(importButton, importButtonReplacement);
+fs.writeFileSync(localPlaylistPath, localPlaylist);
+
 
 // Bust stale browser/module caches after updating the generated Quantm UI.
 const uiVersion = "036cba2";
