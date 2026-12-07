@@ -1626,9 +1626,9 @@ async function openMusicApp() {
       browserStatus.textContent = "starting Autumn Music's secure transport...";
       await initializeRuntime();
       if (!musicNetworkFrame) {
-        musicNetworkFrame = controller.createFrame(document.createElement("iframe"), {
-          // Quantm's audio, manifests and artwork should not be delayed or
-          // altered by Autumn Shield. Keep the proxy transport and HTTP cache.
+        musicNetworkFrame = controller.createFrame(musicFrameElement, {
+          // Attach the Scramjet frame and image-suspension plugin to the
+          // actual visible Quantm iframe so background artwork unloading works.
           plugins: [
             new MusicImageSuspendPluginClass(),
             new ScramjetUtilsAPI.HttpCachePlugin()
@@ -1636,7 +1636,7 @@ async function openMusicApp() {
         });
       }
       musicFrame = true;
-      musicFrameElement.src = new URL("quantm/index.html?v=21bbe335", location.origin + BASE).href;
+      musicNetworkFrame.go(new URL("quantm/index.html?v=21bbe336", location.origin + BASE).href);
     } catch (error) {
       musicFrame = null;
       console.error("[Autumn Music]", error);
