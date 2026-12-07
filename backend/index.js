@@ -135,8 +135,8 @@ function cleanTickets() {
   for (const [ticket, retainUntil] of expiredTickets) {
     if (retainUntil <= now) expiredTickets.delete(ticket);
   }
-  for (const [ticket, retainUntil] of usedTickets) {
-    if (retainUntil <= now) usedTickets.delete(ticket);
+  for (const [ticket, data] of usedTickets) {
+    if (data.expires <= now) usedTickets.delete(ticket);
   }
 }
 
@@ -1008,10 +1008,28 @@ server.on("upgrade", (req, socket, head) => {
 
   const ticket = parsed.searchParams.get("ticket");
   const ticketData = ticket ? tickets.get(ticket) : null;
+  const usedTicket = ticket ? usedTickets.get(ticket) : null;
   const ticketId = ticket ? ticket.slice(0, 8) : "missing";
+  const clientIp = req.socket.remoteAddress || "unknown";
   const now = Date.now();
+  let reconnect = false;
 
-  if (!ticketData || ticketData.expires <= now) {
+  // libcurl-transport may retry its WebSocket after a temporary disconnect.
+  // Its configured Wisp URL is fixed for the lifetime of the controller, so
+  // those retries reuse the original ticket. Permit a few short-lived retries
+  // from the same client IP instead of rejecting every retry as a replay.
+  if (
+    !ticketData &&
+    usedTicket &&
+    usedTicket.expires > now &&
+    usedTicket.ip === clientIp &&
+    usedTicket.reconnects < 5
+  ) {
+    usedTicket.reconnects++;
+    reconnect = true;
+  }
+
+  if ((!ticketData || ticketData.expires <= now) && !reconnect) {
     if (ticketData && ticketData.expires <= now) {
       tickets.delete(ticket);
       expiredTickets.set(ticket, now + 300_000);
@@ -1021,7 +1039,7 @@ server.on("upgrade", (req, socket, head) => {
       ? "missing"
       : expiredTickets.has(ticket)
         ? "expired"
-        : usedTickets.has(ticket)
+        : usedTicket
           ? "already-used"
           : "unknown-or-not-issued";
 
@@ -1035,14 +1053,25 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
 
-  // Single-use ticket
-  tickets.delete(ticket);
-  usedTickets.set(ticket, now + 300_000);
-  console.log(
-    "[AUTUMN WS] Ticket accepted:",
-    ticketId,
-    "age=" + (now - ticketData.issuedAt) + "ms"
-  );
+  if (ticketData && ticketData.expires > now) {
+    tickets.delete(ticket);
+    usedTickets.set(ticket, {
+      expires: ticketData.expires,
+      ip: clientIp,
+      reconnects: 0
+    });
+    console.log(
+      "[AUTUMN WS] Ticket accepted:",
+      ticketId,
+      "age=" + (now - ticketData.issuedAt) + "ms"
+    );
+  } else {
+    console.log(
+      "[AUTUMN WS] Reconnect accepted:",
+      ticketId,
+      "attempt=" + usedTicket.reconnects + "/5"
+    );
+  }
 
   // Do not forward the ticket in the Wisp request URL.
   req.url = parsed.pathname;
