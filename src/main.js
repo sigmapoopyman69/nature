@@ -1630,12 +1630,13 @@ async function openMusicApp() {
           // Quantm's audio, manifests and artwork should not be delayed or
           // altered by Autumn Shield. Keep the proxy transport and HTTP cache.
           plugins: [
+            new MusicImageSuspendPluginClass(),
             new ScramjetUtilsAPI.HttpCachePlugin()
           ]
         });
       }
       musicFrame = true;
-      musicFrameElement.src = new URL("quantm/index.html?v=21bbe334", location.origin + BASE).href;
+      musicFrameElement.src = new URL("quantm/index.html?v=21bbe335", location.origin + BASE).href;
     } catch (error) {
       musicFrame = null;
       console.error("[Autumn Music]", error);
