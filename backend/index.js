@@ -1050,7 +1050,7 @@ server.on("upgrade", (req, socket, head) => {
   console.log("[AUTUMN WS] Ticket accepted; routing to Wisp");
 
   try {
-    wisp.routeRequest(req, socket, head);
+    wisp.routeRequest(req, socket, head, { ping_interval: 15 });
   } catch (error) {
     console.error("[AUTUMN WS] Routing error:", error);
     socket.destroy();
