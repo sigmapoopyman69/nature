@@ -105,7 +105,7 @@ async function importSoundCloudProfile() {
   if (!value || value.length > 300) return toast('Enter a valid SoundCloud username or profile URL', 'error');
   let profileUrl;
   try {
-    profileUrl = /^https?:\\/\\//i.test(value) ? new URL(value) : new URL('https://soundcloud.com/' + encodeURIComponent(value));
+    profileUrl = /^https?:\/\//i.test(value) ? new URL(value) : new URL('https://soundcloud.com/' + encodeURIComponent(value));
     if (profileUrl.protocol !== 'https:' || !(profileUrl.hostname === 'soundcloud.com' || profileUrl.hostname.endsWith('.soundcloud.com'))) throw new Error('Use a SoundCloud profile URL or username.');
   } catch (error) { return toast(error.message || 'Invalid SoundCloud profile', 'error'); }
   try {
@@ -134,7 +134,7 @@ async function importSoundCloudProfile() {
 }
 `;
 if (!localPlaylist.includes(localPlaylistMarker)) throw new Error("Public playlist import insertion point missing in Quantm local playlist view");
-localPlaylist = localPlaylist.replace(localPlaylistMarker, publicImportFunction + "\\n" + localPlaylistMarker);
+localPlaylist = localPlaylist.replace(localPlaylistMarker, publicImportFunction + "\n" + localPlaylistMarker);
 const importButton = "button('Import from Spotify', openSpotifyImport, 'btn-outline', 'download'), button('Import', () => input.click(), 'btn-outline')";
 const importButtonReplacement = "button('Import from SoundCloud', importSoundCloudProfile, 'btn-outline', 'users'), button('Import from Spotify', openSpotifyImport, 'btn-outline', 'download'), button('Import', () => input.click(), 'btn-outline')";
 if (!localPlaylist.includes(importButton)) throw new Error("Public playlist import button insertion point missing in Quantm local playlist view");
