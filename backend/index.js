@@ -887,6 +887,62 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
 
+  // Music playback heartbeat: extend the current Wisp ticket while Quantm is playing.
+  // text/plain keeps this tiny POST a CORS simple request (no preflight needed).
+  if (url.pathname === "/ticket/heartbeat" && req.method === "POST") {
+    if (origin !== FRONTEND_ORIGIN) {
+      return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+    }
+
+    const ip = req.socket.remoteAddress || "unknown";
+    if (!allowRequest(ip, "ticket-heartbeat")) {
+      return sendJSON(res, 429, { error: "rate_limit_exceeded" }, FRONTEND_ORIGIN);
+    }
+
+    let body = "";
+    let tooLarge = false;
+    req.setEncoding("utf8");
+    req.on("data", chunk => {
+      body += chunk;
+      if (body.length > 2048) {
+        tooLarge = true;
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      if (tooLarge) return;
+      let payload;
+      try { payload = JSON.parse(body); } catch {
+        return sendJSON(res, 400, { error: "invalid_json" }, FRONTEND_ORIGIN);
+      }
+      const ticket = typeof payload?.ticket === "string" ? payload.ticket : "";
+      if (!/^[a-f0-9]{64}$/.test(ticket)) {
+        return sendJSON(res, 400, { error: "invalid_ticket" }, FRONTEND_ORIGIN);
+      }
+
+      const now = Date.now();
+      const ticketData = tickets.get(ticket);
+      const usedTicket = usedTickets.get(ticket);
+      const entry = ticketData || usedTicket;
+      if (!entry || entry.ip !== ip || entry.expires <= now) {
+        return sendJSON(res, 401, { error: "ticket_not_active" }, FRONTEND_ORIGIN);
+      }
+
+      entry.expires = now + TICKET_LIFETIME;
+      console.log("[AUTUMN WISP] Music heartbeat; ticket expiry extended:", ticket.slice(0, 8));
+      return sendJSON(res, 200, {
+        ok: true,
+        expires_in: TICKET_LIFETIME / 1000
+      }, FRONTEND_ORIGIN);
+    });
+    req.on("error", () => {
+      if (!res.headersSent && !res.destroyed) {
+        sendJSON(res, 400, { error: "invalid_request" }, FRONTEND_ORIGIN);
+      }
+    });
+    return;
+  }
+
   // Issue one-time Wisp ticket
   if (url.pathname === "/ticket" && req.method === "POST") {
     if (origin !== FRONTEND_ORIGIN) {
@@ -910,7 +966,8 @@ const server = http.createServer((req, res) => {
     const issuedAt = Date.now();
     tickets.set(ticket, {
       issuedAt,
-      expires: issuedAt + TICKET_LIFETIME
+      expires: issuedAt + TICKET_LIFETIME,
+      ip
     });
 
     console.log(
