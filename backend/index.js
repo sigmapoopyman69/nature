@@ -922,15 +922,25 @@ const server = http.createServer((req, res) => {
       }
 
       const now = Date.now();
+      const activityAt = Number(payload?.activity_at);
       const ticketData = tickets.get(ticket);
       const usedTicket = usedTickets.get(ticket);
       const entry = ticketData || usedTicket;
       if (!entry || entry.ip !== ip || entry.expires <= now) {
         return sendJSON(res, 401, { error: "ticket_not_active" }, FRONTEND_ORIGIN);
       }
+      if (!Number.isFinite(activityAt) || activityAt > now + 5000 ||
+          now - activityAt >= TICKET_LIFETIME) {
+        return sendJSON(res, 401, { error: "session_inactive" }, FRONTEND_ORIGIN);
+      }
 
-      entry.expires = now + TICKET_LIFETIME;
-      console.log("[AUTUMN WISP] Session activity; lease extended:", ticket.slice(0, 8));
+      // Lease expiry is anchored to actual reported activity, not heartbeat
+      // receipt time, so a heartbeat cannot add another 10 minutes of idle time.
+      entry.expires = activityAt + TICKET_LIFETIME;
+      if (entry.expires <= now) {
+        return sendJSON(res, 401, { error: "session_inactive" }, FRONTEND_ORIGIN);
+      }
+      console.log("[AUTUMN WISP] Session activity; lease refreshed:", ticket.slice(0, 8));
       return sendJSON(res, 200, {
         ok: true,
         expires_in: TICKET_LIFETIME / 1000
