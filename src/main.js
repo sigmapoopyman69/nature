@@ -735,6 +735,7 @@ async function initializeRuntime() {
 
     browserStatus.textContent = "requesting a temporary secure ticket...";
     const ticket = await getTemporaryTicket();
+    activeWispTicket = ticket;
     const wisp = new URL(WISP_URL);
     wisp.searchParams.set("ticket", ticket);
 
@@ -1025,6 +1026,33 @@ const musicFrameElement = document.getElementById("musicFrame");
 let musicFrame = null;
 let musicOpenPromise = null;
 let musicNetworkFrame = null;
+let activeWispTicket = "";
+
+function quantmIsPlaying() {
+  try {
+    const doc = musicFrameElement.contentDocument;
+    if (!doc) return false;
+    return Array.from(doc.querySelectorAll("audio, video")).some(media =>
+      !media.paused && !media.ended && media.currentTime > 0 &&
+      !media.muted && media.volume > 0
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Refresh the current ticket only while the Quantm player is actively playing.
+setInterval(() => {
+  if (!activeWispTicket || !quantmIsPlaying()) return;
+  fetch(BACKEND_BASE + "/ticket/heartbeat", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=UTF-8" },
+    body: JSON.stringify({ ticket: activeWispTicket }),
+    cache: "no-store",
+    keepalive: true,
+    signal: AbortSignal.timeout(10000)
+  }).catch(() => {});
+}, 20000);
 
 function routeQuantmRequestUrl(value) {
   if (!controller || !musicNetworkFrame || !window.$scramjet?.rewriteUrl) {
