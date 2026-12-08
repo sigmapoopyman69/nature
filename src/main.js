@@ -1113,7 +1113,7 @@ setInterval(() => {
   fetch(BACKEND_BASE + "/ticket/heartbeat", {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=UTF-8" },
-    body: JSON.stringify({ ticket: activeWispTicket }),
+    body: JSON.stringify({ ticket: activeWispTicket, activity_at: lastSessionActivity }),
     cache: "no-store",
     keepalive: true,
     signal: AbortSignal.timeout(10000)
