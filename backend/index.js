@@ -38,7 +38,7 @@ const FRONTEND_ORIGIN = "https://sigmapoopyman69.github.io";
 const eventLoopDelay = monitorEventLoopDelay({ resolution: 50 });
 eventLoopDelay.enable();
 
-const TICKET_LIFETIME = 120_000;
+const TICKET_LIFETIME = 10 * 60_000; // Sliding session lease: expires after 10 minutes without activity.
 const RATE_WINDOW = 60_000;
 const RATE_LIMIT = 20;
 
@@ -887,7 +887,8 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
 
-  // Music playback heartbeat: extend the current Wisp ticket while Quantm is playing.
+  // Session activity heartbeat: extend the current Wisp session lease.
+  // The client only sends this while there has been activity within 10 minutes.
   // text/plain keeps this tiny POST a CORS simple request (no preflight needed).
   if (url.pathname === "/ticket/heartbeat" && req.method === "POST") {
     if (origin !== FRONTEND_ORIGIN) {
@@ -929,7 +930,7 @@ const server = http.createServer((req, res) => {
       }
 
       entry.expires = now + TICKET_LIFETIME;
-      console.log("[AUTUMN WISP] Music heartbeat; ticket expiry extended:", ticket.slice(0, 8));
+      console.log("[AUTUMN WISP] Session activity; lease extended:", ticket.slice(0, 8));
       return sendJSON(res, 200, {
         ok: true,
         expires_in: TICKET_LIFETIME / 1000
@@ -1073,14 +1074,13 @@ server.on("upgrade", (req, socket, head) => {
 
   // libcurl-transport may retry its WebSocket after a temporary disconnect.
   // Its configured Wisp URL is fixed for the lifetime of the controller, so
-  // those retries reuse the original ticket. Permit a few short-lived retries
-  // from the same client IP instead of rejecting every retry as a replay.
+  // those retries reuse the original session ticket. Permit reconnects from
+  // the same client IP for as long as the 10-minute activity lease is renewed.
   if (
     !ticketData &&
     usedTicket &&
     usedTicket.expires > now &&
-    usedTicket.ip === clientIp &&
-    usedTicket.reconnects < 5
+    usedTicket.ip === clientIp
   ) {
     usedTicket.reconnects++;
     reconnect = true;
@@ -1126,7 +1126,7 @@ server.on("upgrade", (req, socket, head) => {
     console.log(
       "[AUTUMN WS] Reconnect accepted:",
       ticketId,
-      "attempt=" + usedTicket.reconnects + "/5"
+      "attempt=" + usedTicket.reconnects
     );
   }
 
