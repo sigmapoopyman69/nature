@@ -936,7 +936,7 @@ async function navigate(value, tab = null) {
       throw new Error("Scramjet did not create an Autumn-routed URL. The page was not opened directly.");
     }
 
-    browserStatus.textContent = "opening " + new URL(target).hostname + " inside Autumn...";
+    browserStatus.textContent = "";
   } catch (error) {
     browserShell.hidden = false;
     browserStatus.textContent = "could not open page: " + error.message;
