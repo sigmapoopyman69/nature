@@ -1683,6 +1683,7 @@ navAI.addEventListener("click", () => switchApp("ai"));
 // -------------------------------------------------------------------------
 let kahootConnected = false;
 let kahootJoinPending = false;
+let kahootMaxClients = 3;
 const kahootJoinForm = document.getElementById("kahootJoinForm");
 const kahootPinInput = document.getElementById("kahootPin");
 const kahootNicknameInput = document.getElementById("kahootNickname");
@@ -1706,8 +1707,16 @@ function formatKahootNickname(value, maxLength) {
   return formatted.trimEnd();
 }
 
+function setKahootClientLimit(value) {
+  const parsed = Number(value);
+  kahootMaxClients = Number.isInteger(parsed) ? Math.max(1, Math.min(parsed, 10)) : 3;
+  kahootClientCount.max = String(kahootMaxClients);
+  kahootClientSlider.max = String(kahootMaxClients);
+  setKahootClientCount(kahootClientCount.value);
+}
+
 function setKahootClientCount(value) {
-  const count = Math.max(1, Math.min(3, Math.round(Number(value) || 1)));
+  const count = Math.max(1, Math.min(kahootMaxClients, Math.round(Number(value) || 1)));
   kahootClientCount.value = String(count);
   kahootClientSlider.value = String(count);
   const rawNickname = kahootNicknameInput.value.trim() || "Autumn";
@@ -1730,6 +1739,24 @@ kahootNicknameInput.addEventListener("input", () => setKahootClientCount(kahootC
 kahootSpaceNickname.addEventListener("change", () => setKahootClientCount(kahootClientCount.value));
 setKahootClientCount(1);
 
+async function loadKahootConfig() {
+  try {
+    const response = await fetch(BACKEND_BASE + "/kahoot/config", {
+      method: "GET",
+      cache: "no-store",
+      credentials: "omit",
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error("Kahoot config unavailable");
+    const config = await response.json();
+    setKahootClientLimit(config.maxClients);
+  } catch {
+    // Keep the safe default of three if the backend config cannot be reached.
+    setKahootClientLimit(3);
+  }
+}
+void loadKahootConfig();
+
 async function kahootRequest(path, body = {}) {
   const response = await fetch(BACKEND_BASE + "/kahoot/" + path, {
     method: "POST",
@@ -1749,7 +1776,7 @@ kahootJoinForm.addEventListener("submit", async event => {
   if (kahootJoinPending || kahootConnected) return;
   const pin = kahootPinInput.value.trim();
   const rawNickname = kahootNicknameInput.value.trim();
-  const count = Math.max(1, Math.min(3, Math.round(Number(kahootClientCount.value) || 1)));
+  const count = Math.max(1, Math.min(kahootMaxClients, Math.round(Number(kahootClientCount.value) || 1)));
   const nickname = formatKahootNickname(rawNickname, count > 1 ? 18 : 20);
   if (!/^\d{5,10}$/.test(pin)) {
     kahootStatus.textContent = "Enter a valid 5–10 digit game PIN.";
