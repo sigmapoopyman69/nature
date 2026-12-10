@@ -869,7 +869,8 @@ const server = http.createServer(async (req, res) => {
       const payload = await readAIRequest(req, 2048);
       const status = await autumnKahoot.join({
         pin: payload?.pin,
-        nickname: payload?.nickname
+        nickname: payload?.nickname,
+        count: payload?.count
       });
       return sendJSON(res, 200, status, FRONTEND_ORIGIN);
     } catch (error) {
