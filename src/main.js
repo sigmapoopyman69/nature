@@ -1409,7 +1409,7 @@ function switchApp(app) {
     [navPlaceholder,isPlaceholder],
     [navGames,isGames],
     [navKahoot,isKahoot],
-    [navBrowser,!isAI && !isChat && !isMusic && !isPlaceholder && !isGames]
+    [navBrowser,!isAI && !isChat && !isMusic && !isPlaceholder && !isGames && !isKahoot]
   ]) {
     button.classList.toggle("active", active);
     button.removeAttribute("aria-current");
