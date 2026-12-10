@@ -1787,7 +1787,6 @@ kahootJoinForm.addEventListener("submit", async event => {
     return;
   }
   kahootJoinPending = true;
-  kahootJoinButton.disabled = true;
   kahootStatus.textContent = "Connecting " + count + (count === 1 ? " client" : " clients") + " to Kahoot…";
   try {
     const result = await kahootRequest("join", { pin, nickname, count });
