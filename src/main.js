@@ -736,9 +736,6 @@ async function initializeRuntime() {
     browserStatus.textContent = "requesting a temporary secure ticket...";
     const ticket = await getTemporaryTicket();
     activeWispTicket = ticket;
-    sessionTimedOut = false;
-    lastSessionActivity = Date.now();
-    scheduleSessionIdleTimeout();
     const wisp = new URL(WISP_URL);
     wisp.searchParams.set("ticket", ticket);
 
@@ -1032,95 +1029,24 @@ let musicFrame = null;
 let musicOpenPromise = null;
 let musicNetworkFrame = null;
 let activeWispTicket = "";
-const SESSION_IDLE_LIMIT = 10 * 60 * 1000;
 const SESSION_HEARTBEAT_INTERVAL = 20 * 1000;
-let lastSessionActivity = Date.now();
-let sessionTimedOut = false;
-let sessionIdleTimer = null;
 
-function quantmIsPlaying() {
-  try {
-    const doc = musicFrameElement.contentDocument;
-    if (!doc) return false;
-    return Array.from(doc.querySelectorAll("audio, video")).some(media =>
-      !media.paused && !media.ended && media.currentTime > 0 &&
-      !media.muted && media.volume > 0
-    );
-  } catch {
-    return false;
-  }
-}
-
-function showSessionTimeoutNotification() {
-  const host = document.getElementById("autumnNotifications");
-  if (!host) return;
-  const card = document.createElement("section");
-  card.className = "autumn-notification";
-  card.setAttribute("role", "alert");
-  const heading = document.createElement("strong");
-  heading.textContent = "Session timed out";
-  const body = document.createElement("p");
-  body.textContent = "yo u timed out for inactivity, hit control shift r to refresh";
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "autumn-notification-close";
-  close.setAttribute("aria-label", "Dismiss notification");
-  close.textContent = "×";
-  close.addEventListener("click", () => card.remove());
-  card.append(heading, body, close);
-  host.append(card);
-  while (host.children.length > 4) host.firstElementChild.remove();
-}
-
-function endSessionForInactivity() {
-  if (sessionTimedOut || !activeWispTicket) return;
-  sessionTimedOut = true;
-  activeWispTicket = "";
-  if (sessionIdleTimer) clearTimeout(sessionIdleTimer);
-  sessionIdleTimer = null;
-  showSessionTimeoutNotification();
-}
-
-function scheduleSessionIdleTimeout() {
-  if (sessionIdleTimer) clearTimeout(sessionIdleTimer);
-  if (!activeWispTicket || sessionTimedOut) return;
-  const remaining = Math.max(0, SESSION_IDLE_LIMIT - (Date.now() - lastSessionActivity));
-  sessionIdleTimer = setTimeout(() => {
-    if (Date.now() - lastSessionActivity >= SESSION_IDLE_LIMIT) {
-      endSessionForInactivity();
-    } else {
-      scheduleSessionIdleTimeout();
-    }
-  }, remaining);
-}
-
-function markSessionActivity() {
-  if (!activeWispTicket || sessionTimedOut) return;
-  lastSessionActivity = Date.now();
-  scheduleSessionIdleTimeout();
-}
-
-for (const eventName of ["pointerdown", "keydown", "touchstart", "wheel", "scroll"]) {
-  window.addEventListener(eventName, markSessionActivity, { passive: true });
-}
-
-// Renew while the page has recent activity; audio playback counts as activity.
+// Keep the session ticket alive regardless of whether the person is interacting
+// with the page. The backend does not apply an inactivity timeout.
 setInterval(() => {
-  if (!activeWispTicket || sessionTimedOut) return;
-  if (quantmIsPlaying()) markSessionActivity();
-  if (Date.now() - lastSessionActivity >= SESSION_IDLE_LIMIT) {
-    endSessionForInactivity();
-    return;
-  }
+  if (!activeWispTicket) return;
   fetch(BACKEND_BASE + "/ticket/heartbeat", {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=UTF-8" },
-    body: JSON.stringify({ ticket: activeWispTicket, activity_at: lastSessionActivity }),
+    body: JSON.stringify({ ticket: activeWispTicket }),
     cache: "no-store",
     keepalive: true,
     signal: AbortSignal.timeout(10000)
   }).then(response => {
-    if (response.status === 401) endSessionForInactivity();
+    if (response.status === 401) {
+      console.warn("[AUTUMN SESSION] Ticket is no longer valid; refresh Autumn to reconnect.");
+      activeWispTicket = "";
+    }
   }).catch(() => {});
 }, SESSION_HEARTBEAT_INTERVAL);
 
