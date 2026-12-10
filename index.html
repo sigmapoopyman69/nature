@@ -909,6 +909,26 @@
     @keyframes autumn-notify-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
     @media(prefers-reduced-motion:reduce){.autumn-notification{animation:none}.autumn-notification.is-leaving{transition:none}}
   </style>
+<style>
+    .kahoot-workspace{position:fixed;z-index:28;inset:48px 0 0 64px;display:grid;place-items:center;overflow:auto;padding:24px;background:radial-gradient(ellipse at 78% 5%,var(--ui-soft),transparent 42%),var(--ui-bg);color:var(--ui-text)}
+    .kahoot-workspace[hidden]{display:none!important}
+    .kahoot-panel{width:min(430px,100%);padding:27px;border:1px solid var(--ui-border);border-radius:17px;background:var(--ui-panel);box-shadow:0 18px 50px #0003}
+    .kahoot-heading{display:flex;align-items:center;gap:14px;margin-bottom:24px}
+    .kahoot-mark{width:48px;height:48px;display:grid;place-items:center;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-soft);color:var(--ui-accent);font-size:23px;font-weight:900}
+    .kahoot-eyebrow{margin:0 0 4px;color:var(--ui-accent);font-size:9px;font-weight:800;letter-spacing:.16em}
+    .kahoot-heading h1{margin:0;color:var(--ui-text);font:700 25px "DM Sans",sans-serif;letter-spacing:-.04em}
+    .kahoot-subtitle{margin:5px 0 0;color:var(--ui-muted);font-size:11px}
+    .kahoot-form{display:flex;flex-direction:column;gap:8px}
+    .kahoot-form label{margin-top:7px;color:var(--ui-muted);font-size:10px;font-weight:700}
+    .kahoot-form input{width:100%;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-input);color:var(--ui-text);padding:12px;font:12px "DM Sans",sans-serif;outline:none}
+    .kahoot-form input:focus{border-color:var(--ui-accent)}
+    .kahoot-primary,.kahoot-leave{width:100%;margin-top:12px;border:1px solid var(--ui-border);border-radius:9px;padding:11px 14px;font-size:11px;font-weight:800;cursor:pointer}
+    .kahoot-primary{background:var(--ui-accent-strong);color:var(--ui-bg)}
+    .kahoot-leave{margin-top:8px;background:var(--ui-panel-2);color:var(--ui-text)}
+    .kahoot-primary:disabled,.kahoot-leave:disabled{opacity:.45;cursor:not-allowed}
+    .kahoot-status{min-height:18px;margin:15px 0 0;color:var(--ui-muted);font-size:10px;line-height:1.5}
+    @media(max-width:600px){.kahoot-workspace{left:56px;inset:44px 0 0 56px;padding:14px}.kahoot-panel{padding:20px}}
+  </style>
 </head>
 <body>
   <div id="autumnNotifications" aria-live="polite" aria-relevant="additions"></div>
@@ -936,6 +956,7 @@
     <button class="side-tab" id="navChat" type="button"><span class="nav-icon" aria-hidden="true">☷</span><span>Chat</span></button>
     <button class="side-tab" id="navMusic" type="button"><span class="nav-icon" aria-hidden="true">♫</span><span>Music</span></button>
     <button class="side-tab" id="navGames" type="button"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10a4 4 0 0 1 3.8 3l1 4.2a2.4 2.4 0 0 1-4 2.2l-2.2-2H8.4l-2.2 2a2.4 2.4 0 0 1-4-2.2l1-4.2A4 4 0 0 1 7 8Z"/><path d="M8 11v4m-2-2h4m6-1h.01M18 14h.01"/></svg></span><span>Games</span></button>
+    <button class="side-tab" id="navKahoot" type="button"><span class="nav-icon" aria-hidden="true">🎮</span><span>Kahoot</span></button>
     <button class="side-tab" id="navPlaceholder" type="button" aria-label="Placeholder"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M8 5.8c0-.8.9-1.3 1.6-.9l9.1 5.2a1 1 0 0 1 0 1.8l-9.1 5.2a1 1 0 0 1-1.6-.9V5.8Z" fill="currentColor"/></svg></span><span>Movies</span></button>
     <div class="side-spacer"></div>
     <button class="side-tab" id="navSettings" type="button"><span class="nav-icon">⚙</span><span>Settings</span></button>
@@ -1074,6 +1095,24 @@
       </div>
       <p class="games-player-status" id="gamesPlayerStatus" role="status">Preparing game…</p>
       <iframe id="gamesFrame" title="Autumn game player" allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; encrypted-media; accelerometer; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+  </section>
+
+  <section class="kahoot-workspace" id="kahootWorkspace" hidden aria-label="Kahoot">
+    <div class="kahoot-panel">
+      <div class="kahoot-heading">
+        <div class="kahoot-mark">K</div>
+        <div><p class="kahoot-eyebrow">AUTUMN APP</p><h1>Kahoot</h1><p class="kahoot-subtitle">Join a Kahoot game with a PIN.</p></div>
+      </div>
+      <form id="kahootJoinForm" class="kahoot-form" autocomplete="off">
+        <label for="kahootPin">Game PIN</label>
+        <input id="kahootPin" name="pin" inputmode="numeric" pattern="[0-9]{5,10}" minlength="5" maxlength="10" placeholder="Enter game PIN" required>
+        <label for="kahootNickname">Nickname</label>
+        <input id="kahootNickname" name="nickname" maxlength="20" placeholder="Choose a nickname" required>
+        <button class="kahoot-primary" id="kahootJoinButton" type="submit">Join game</button>
+      </form>
+      <button class="kahoot-leave" id="kahootLeaveButton" type="button" disabled>Leave game</button>
+      <p class="kahoot-status" id="kahootStatus" role="status" aria-live="polite">Ready to connect.</p>
     </div>
   </section>
 
