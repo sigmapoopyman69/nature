@@ -1699,7 +1699,7 @@ function formatKahootNickname(value, maxLength) {
   if (!kahootSpaceNickname.checked) return chars.join("").slice(0, maxLength);
   let formatted = "";
   for (let i = 0; i < chars.length; i++) {
-    const addition = chars[i] + (i % 2 === 1 && i < chars.length - 1 ? " " : "");
+    const addition = chars[i] + (i % 2 === 1 && i < chars.length - 1 ? "​" : "");
     if (formatted.length + addition.length > maxLength) break;
     formatted += addition;
   }
