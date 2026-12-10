@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import Kahoot from "kahoot.js-latest";
 
-const PIN_PATTERN = /^\\d{5,10}$/;
+const PIN_PATTERN = /^\d{5,10}$/;
 const MAX_NICKNAME_LENGTH = 20;
 const MAX_CLIENTS = 2;
 
@@ -34,7 +34,7 @@ export class AutumnKahootController extends EventEmitter {
         state: entry.state
       })),
       nickname: this.nickname,
-      pin: this.pin ? this.pin.replace(/\\d(?=\\d{2})/g, "•") : null,
+      pin: this.pin ? this.pin.replace(/\d(?=\d{2})/g, "•") : null,
       error: this.lastError
     };
   }
@@ -52,7 +52,7 @@ export class AutumnKahootController extends EventEmitter {
 
   async join({ pin, nickname, count = 1 } = {}) {
     const cleanPin = String(pin ?? "").trim();
-    const baseNickname = String(nickname ?? "").replace(/[\\u0000-\\u001f\\u007f]/g, "").trim();
+    const baseNickname = String(nickname ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
     const clientCount = Number(count);
 
     if (!PIN_PATTERN.test(cleanPin)) throw new Error("Enter a valid numeric Kahoot game PIN.");
