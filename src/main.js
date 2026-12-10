@@ -1720,7 +1720,7 @@ function setKahootClientCount(value) {
   kahootClientCount.value = String(count);
   kahootClientSlider.value = String(count);
   const rawNickname = kahootNicknameInput.value.trim() || "Autumn";
-  const nickname = formatKahootNickname(rawNickname, count > 1 ? 18 : 20);
+  const nickname = formatKahootNickname(rawNickname, count > 1 ? 18 : 80);
   const names = Array.from({ length: count }, (_, index) =>
     index === 0 ? nickname : nickname + " " + (index + 1)
   );
