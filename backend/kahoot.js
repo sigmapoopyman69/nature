@@ -3,10 +3,15 @@ import Kahoot from "kahoot.js-latest";
 
 const PIN_PATTERN = /^\d{5,10}$/;
 const MAX_NICKNAME_LENGTH = 20;
-const MAX_CLIENTS = 3;
+const DEFAULT_MAX_CLIENTS = 3;
+const REQUESTED_MAX_CLIENTS = Number.parseInt(process.env.KAHOOT_MAX_CLIENTS ?? String(DEFAULT_MAX_CLIENTS), 10);
+// Keep a hard safety ceiling so a misconfigured environment value cannot create an unbounded join burst.
+const MAX_CLIENTS = Number.isFinite(REQUESTED_MAX_CLIENTS)
+  ? Math.max(1, Math.min(REQUESTED_MAX_CLIENTS, 10))
+  : DEFAULT_MAX_CLIENTS;
 
 /**
- * Owns at most three explicitly requested Kahoot clients.
+ * Owns explicitly requested Kahoot clients up to KAHOOT_MAX_CLIENTS (default 3, capped at 10).
  * No retry loop, bulk-join endpoint, or answer automation is provided.
  */
 export class AutumnKahootController extends EventEmitter {
@@ -60,7 +65,7 @@ export class AutumnKahootController extends EventEmitter {
       throw new Error("Nickname must contain 1–20 characters.");
     }
     if (!Number.isInteger(clientCount) || clientCount < 1 || clientCount > MAX_CLIENTS) {
-      throw new Error("Choose between 1 and 3 clients.");
+      throw new Error(`Choose between 1 and ${MAX_CLIENTS} clients.`);
     }
     if (this.joinPromise || this.clients.some(entry => entry.state !== "disconnected")) {
       throw new Error("Kahoot clients are already active. Leave them before joining another game.");
@@ -82,7 +87,7 @@ export class AutumnKahootController extends EventEmitter {
 
     this.joinPromise = (async () => {
       try {
-        // Join sequentially and cap the UI/backend request at two clients.
+        // Join sequentially to avoid a burst of simultaneous connections.
         for (const entry of this.clients) {
           const client = entry.client;
           client.on("Disconnect", reason => {
