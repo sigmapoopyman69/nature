@@ -785,7 +785,7 @@ function broadcastAnnouncement(title, message) {
 }
 
 // HTTP server
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
 
   let url;
