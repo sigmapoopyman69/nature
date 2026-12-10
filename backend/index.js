@@ -41,7 +41,7 @@ const FRONTEND_ORIGIN = "https://sigmapoopyman69.github.io";
 const eventLoopDelay = monitorEventLoopDelay({ resolution: 50 });
 eventLoopDelay.enable();
 
-const TICKET_LIFETIME = 10 * 60_000; // Sliding session lease: expires after 10 minutes without activity.
+const TICKET_LIFETIME = Number.MAX_SAFE_INTEGER; // No inactivity expiry; valid for the lifetime of this backend process.
 const RATE_WINDOW = 60_000;
 const RATE_LIMIT = 20;
 
@@ -954,8 +954,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  // Session activity heartbeat: extend the current Wisp session lease.
-  // The client only sends this while there has been activity within 10 minutes.
+  // Persistent session heartbeat. Inactivity never expires a Wisp session.
   // text/plain keeps this tiny POST a CORS simple request (no preflight needed).
   if (url.pathname === "/ticket/heartbeat" && req.method === "POST") {
     if (origin !== FRONTEND_ORIGIN) {
@@ -988,30 +987,18 @@ const server = http.createServer(async (req, res) => {
         return sendJSON(res, 400, { error: "invalid_ticket" }, FRONTEND_ORIGIN);
       }
 
-      const now = Date.now();
-      const activityAt = Number(payload?.activity_at);
       const ticketData = tickets.get(ticket);
       const usedTicket = usedTickets.get(ticket);
       const entry = ticketData || usedTicket;
-      if (!entry || entry.ip !== ip || entry.expires <= now) {
+      if (!entry || entry.ip !== ip) {
         return sendJSON(res, 401, { error: "ticket_not_active" }, FRONTEND_ORIGIN);
       }
-      if (!Number.isFinite(activityAt) || activityAt > now + 5000 ||
-          now - activityAt >= TICKET_LIFETIME) {
-        return sendJSON(res, 401, { error: "session_inactive" }, FRONTEND_ORIGIN);
-      }
 
-      // Lease expiry is anchored to actual reported activity, not heartbeat
-      // receipt time, so a heartbeat cannot add another 10 minutes of idle time.
-      entry.expires = activityAt + TICKET_LIFETIME;
-      if (entry.expires <= now) {
-        return sendJSON(res, 401, { error: "session_inactive" }, FRONTEND_ORIGIN);
-      }
-      console.log("[AUTUMN WISP] Session activity; lease refreshed:", ticket.slice(0, 8));
-      return sendJSON(res, 200, {
-        ok: true,
-        expires_in: TICKET_LIFETIME / 1000
-      }, FRONTEND_ORIGIN);
+      // Sessions do not expire due to inactivity. Keep the ticket valid
+      // until the backend is restarted or the session is explicitly replaced.
+      entry.expires = Number.MAX_SAFE_INTEGER;
+      console.log("[AUTUMN WISP] Persistent session heartbeat:", ticket.slice(0, 8));
+      return sendJSON(res, 200, { ok: true, expires_in: null }, FRONTEND_ORIGIN);
     });
     req.on("error", () => {
       if (!res.headersSent && !res.destroyed) {
@@ -1044,20 +1031,20 @@ const server = http.createServer(async (req, res) => {
     const issuedAt = Date.now();
     tickets.set(ticket, {
       issuedAt,
-      expires: issuedAt + TICKET_LIFETIME,
+      expires: TICKET_LIFETIME,
       ip
     });
 
     console.log(
       "[AUTUMN WISP] Temporary ticket issued:",
       ticket.slice(0, 8),
-      "lifetime=" + TICKET_LIFETIME / 1000 + "s",
+      "lifetime=unlimited",
       "active=" + tickets.size
     );
 
     return sendJSON(res, 200, {
       ticket,
-      expires_in: TICKET_LIFETIME / 1000
+      expires_in: null
     }, FRONTEND_ORIGIN);
   }
 
@@ -1152,7 +1139,7 @@ server.on("upgrade", (req, socket, head) => {
   // libcurl-transport may retry its WebSocket after a temporary disconnect.
   // Its configured Wisp URL is fixed for the lifetime of the controller, so
   // those retries reuse the original session ticket. Permit reconnects from
-  // the same client IP for as long as the 10-minute activity lease is renewed.
+  // the same client IP without an inactivity deadline.
   if (
     !ticketData &&
     usedTicket &&
