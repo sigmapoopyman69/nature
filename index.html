@@ -910,24 +910,35 @@
     @media(prefers-reduced-motion:reduce){.autumn-notification{animation:none}.autumn-notification.is-leaving{transition:none}}
   </style>
 <style>
-    .kahoot-workspace{position:fixed;z-index:28;inset:48px 0 0 64px;display:grid;place-items:center;overflow:auto;padding:24px;background:radial-gradient(ellipse at 78% 5%,var(--ui-soft),transparent 42%),var(--ui-bg);color:var(--ui-text)}
+    .kahoot-workspace{position:fixed;z-index:28;inset:0 0 0 76px;display:grid;place-items:center;overflow:auto;padding:clamp(18px,4vw,44px);background:radial-gradient(ellipse at 76% 12%,rgba(189,111,65,.15),transparent 34%),radial-gradient(ellipse at 12% 92%,rgba(116,76,49,.13),transparent 38%),linear-gradient(135deg,#171412 0%,#1b1c20 52%,#131820 100%);color:var(--ui-text,#f6eee4)}
     .kahoot-workspace[hidden]{display:none!important}
-    .kahoot-panel{width:min(430px,100%);padding:27px;border:1px solid var(--ui-border);border-radius:17px;background:var(--ui-panel);box-shadow:0 18px 50px #0003}
-    .kahoot-heading{display:flex;align-items:center;gap:14px;margin-bottom:24px}
-    .kahoot-mark{width:48px;height:48px;display:grid;place-items:center;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-soft);color:var(--ui-accent);font-size:23px;font-weight:900}
-    .kahoot-eyebrow{margin:0 0 4px;color:var(--ui-accent);font-size:9px;font-weight:800;letter-spacing:.16em}
-    .kahoot-heading h1{margin:0;color:var(--ui-text);font:700 25px "DM Sans",sans-serif;letter-spacing:-.04em}
-    .kahoot-subtitle{margin:5px 0 0;color:var(--ui-muted);font-size:11px}
+    .kahoot-panel{position:relative;width:min(510px,100%);padding:clamp(22px,3vw,34px);overflow:hidden;border:1px solid rgba(238,207,177,.18);border-radius:19px;background:linear-gradient(145deg,rgba(39,35,32,.97),rgba(26,29,34,.97));box-shadow:0 24px 70px rgba(0,0,0,.38)}
+    .kahoot-panel:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#b66b3f,#e5ad77 52%,#6f8790)}
+    .kahoot-heading{display:flex;align-items:center;gap:15px;margin-bottom:25px}
+    .kahoot-mark{width:51px;height:51px;flex:none;display:grid;place-items:center;border:1px solid rgba(232,177,129,.34);border-radius:15px;background:linear-gradient(145deg,rgba(190,111,62,.23),rgba(72,91,98,.24));color:#f0bc8c;font-size:23px;font-weight:900;box-shadow:inset 0 1px rgba(255,255,255,.08)}
+    .kahoot-eyebrow{margin:0 0 5px;color:#d79b6e;font-size:9px;font-weight:800;letter-spacing:.18em}
+    .kahoot-heading h1{margin:0;color:#f6eee4;font:750 27px "DM Sans",sans-serif;letter-spacing:-.045em}
+    .kahoot-subtitle{margin:6px 0 0;color:#b9aaa0;font-size:11px;line-height:1.5}
+    .kahoot-divider{height:1px;margin:0 0 20px;background:rgba(238,207,177,.11)}
     .kahoot-form{display:flex;flex-direction:column;gap:8px}
-    .kahoot-form label{margin-top:7px;color:var(--ui-muted);font-size:10px;font-weight:700}
-    .kahoot-form input{width:100%;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-input);color:var(--ui-text);padding:12px;font:12px "DM Sans",sans-serif;outline:none}
-    .kahoot-form input:focus{border-color:var(--ui-accent)}
-    .kahoot-primary,.kahoot-leave{width:100%;margin-top:12px;border:1px solid var(--ui-border);border-radius:9px;padding:11px 14px;font-size:11px;font-weight:800;cursor:pointer}
-    .kahoot-primary{background:var(--ui-accent-strong);color:var(--ui-bg)}
-    .kahoot-leave{margin-top:8px;background:var(--ui-panel-2);color:var(--ui-text)}
-    .kahoot-primary:disabled,.kahoot-leave:disabled{opacity:.45;cursor:not-allowed}
-    .kahoot-status{min-height:18px;margin:15px 0 0;color:var(--ui-muted);font-size:10px;line-height:1.5}
-    @media(max-width:600px){.kahoot-workspace{left:56px;inset:44px 0 0 56px;padding:14px}.kahoot-panel{padding:20px}}
+    .kahoot-form label{margin-top:8px;color:#d6c4b4;font-size:10px;font-weight:700;letter-spacing:.025em}
+    .kahoot-form input:not([type=range]){width:100%;min-width:0;border:1px solid rgba(238,207,177,.2);border-radius:9px;background:rgba(12,14,17,.36);color:#f8eee4;padding:12px;font:12px "DM Sans",sans-serif;outline:none;transition:border-color .16s,background .16s}
+    .kahoot-form input:focus{border-color:#d39465;background:rgba(12,14,17,.55)}
+    .kahoot-client-row{display:flex;align-items:center;gap:14px;margin-top:2px;padding:12px 13px;border:1px solid rgba(238,207,177,.13);border-radius:11px;background:rgba(255,255,255,.025)}
+    .kahoot-client-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+    .kahoot-client-copy strong{color:#eee0d2;font-size:11px}
+    .kahoot-client-copy span{color:#a99b91;font-size:9px;line-height:1.4}
+    .kahoot-range{width:100%;margin:7px 0 0;accent-color:#d18b58;cursor:pointer}
+    .kahoot-count{width:58px!important;padding:8px!important;text-align:center;font-variant-numeric:tabular-nums}
+    .kahoot-primary,.kahoot-leave{width:100%;margin-top:13px;border:1px solid rgba(238,207,177,.16);border-radius:9px;padding:12px 14px;font-size:11px;font-weight:800;cursor:pointer;transition:filter .16s,transform .16s}
+    .kahoot-primary{background:linear-gradient(105deg,#b97549,#d39a6d);color:#1c1713;box-shadow:0 6px 18px rgba(173,102,59,.18)}
+    .kahoot-primary:hover:not(:disabled),.kahoot-leave:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+    .kahoot-leave{margin-top:8px;background:rgba(255,255,255,.045);color:#e8d9cb}
+    .kahoot-primary:disabled,.kahoot-leave:disabled{opacity:.42;cursor:not-allowed;transform:none}
+    .kahoot-status-row{display:flex;align-items:flex-start;gap:9px;margin-top:17px;padding-top:13px;border-top:1px solid rgba(238,207,177,.1)}
+    .kahoot-status-dot{width:7px;height:7px;flex:none;margin-top:4px;border-radius:50%;background:#b38b65;box-shadow:0 0 0 3px rgba(179,139,101,.12)}
+    .kahoot-status{min-height:18px;margin:0;color:#b8aaa0;font-size:10px;line-height:1.55}
+    @media(max-width:600px){.kahoot-workspace{inset:0 0 0 64px;padding:14px}.kahoot-panel{padding:21px}}
   </style>
 </head>
 <body>
@@ -1102,17 +1113,24 @@
     <div class="kahoot-panel">
       <div class="kahoot-heading">
         <div class="kahoot-mark">K</div>
-        <div><p class="kahoot-eyebrow">AUTUMN APP</p><h1>Kahoot</h1><p class="kahoot-subtitle">Join a Kahoot game with a PIN.</p></div>
+        <div><p class="kahoot-eyebrow">AUTUMN · GAME TOOLS</p><h1>Kahoot</h1><p class="kahoot-subtitle">Connect a client to a Kahoot lobby using its game PIN.</p></div>
       </div>
+      <div class="kahoot-divider"></div>
       <form id="kahootJoinForm" class="kahoot-form" autocomplete="off">
-        <label for="kahootPin">Game PIN</label>
-        <input id="kahootPin" name="pin" inputmode="numeric" pattern="[0-9]{5,10}" minlength="5" maxlength="10" placeholder="Enter game PIN" required>
-        <label for="kahootNickname">Nickname</label>
-        <input id="kahootNickname" name="nickname" maxlength="20" placeholder="Choose a nickname" required>
+        <label for="kahootPin">GAME PIN</label>
+        <input id="kahootPin" name="pin" inputmode="numeric" pattern="[0-9]{5,10}" minlength="5" maxlength="10" placeholder="Enter 5–10 digit PIN" required>
+        <label for="kahootNickname">NICKNAME</label>
+        <input id="kahootNickname" name="nickname" maxlength="20" value="Autumn" placeholder="Choose a nickname" required>
+        <label for="kahootClientCount">CLIENTS</label>
+        <div class="kahoot-client-row">
+          <div class="kahoot-client-copy"><strong>Number of clients</strong><span id="kahootClientHint">One client will join as Autumn.</span></div>
+          <input class="kahoot-count" id="kahootClientCount" type="number" min="1" max="2" step="1" value="1" aria-label="Number of clients">
+        </div>
+        <input class="kahoot-range" id="kahootClientSlider" type="range" min="1" max="2" step="1" value="1" aria-label="Client count slider">
         <button class="kahoot-primary" id="kahootJoinButton" type="submit">Join game</button>
       </form>
       <button class="kahoot-leave" id="kahootLeaveButton" type="button" disabled>Leave game</button>
-      <p class="kahoot-status" id="kahootStatus" role="status" aria-live="polite">Ready to connect.</p>
+      <div class="kahoot-status-row"><span class="kahoot-status-dot"></span><p class="kahoot-status" id="kahootStatus" role="status" aria-live="polite">Ready to connect.</p></div>
     </div>
   </section>
 
