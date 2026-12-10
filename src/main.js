@@ -1707,14 +1707,17 @@ function formatKahootNickname(value, maxLength) {
 }
 
 function setKahootClientCount(value) {
-  const count = Math.max(1, Math.min(2, Math.round(Number(value) || 1)));
+  const count = Math.max(1, Math.min(3, Math.round(Number(value) || 1)));
   kahootClientCount.value = String(count);
   kahootClientSlider.value = String(count);
   const rawNickname = kahootNicknameInput.value.trim() || "Autumn";
-  const nickname = formatKahootNickname(rawNickname, count === 2 ? 18 : 20);
+  const nickname = formatKahootNickname(rawNickname, count > 1 ? 18 : 20);
+  const names = Array.from({ length: count }, (_, index) =>
+    index === 0 ? nickname : nickname + " " + (index + 1)
+  );
   kahootClientHint.textContent = count === 1
-    ? "One client will join as " + nickname + "."
-    : "Two clients will join as " + nickname + " and " + (nickname + " 2") + ".";
+    ? "One client will join as " + names[0] + "."
+    : count + " clients will join as " + names.join(", ") + ".";
 }
 kahootClientSlider.addEventListener("input", () => setKahootClientCount(kahootClientSlider.value));
 kahootClientCount.addEventListener("input", () => {
@@ -1746,8 +1749,8 @@ kahootJoinForm.addEventListener("submit", async event => {
   if (kahootJoinPending || kahootConnected) return;
   const pin = kahootPinInput.value.trim();
   const rawNickname = kahootNicknameInput.value.trim();
-  const count = Math.max(1, Math.min(2, Math.round(Number(kahootClientCount.value) || 1)));
-  const nickname = formatKahootNickname(rawNickname, count === 2 ? 18 : 20);
+  const count = Math.max(1, Math.min(3, Math.round(Number(kahootClientCount.value) || 1)));
+  const nickname = formatKahootNickname(rawNickname, count > 1 ? 18 : 20);
   if (!/^\d{5,10}$/.test(pin)) {
     kahootStatus.textContent = "Enter a valid 5–10 digit game PIN.";
     return;
