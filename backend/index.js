@@ -26,6 +26,7 @@ import http from "node:http";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { randomBytes } from "node:crypto";
 import { createChatService } from "./chat.js";
+import { autumnKahoot } from "./kahoot.js";
 import { createInterface } from "node:readline";
 
 // Wispbyte normally supplies SERVER_PORT or PORT.
@@ -46,6 +47,7 @@ const tickets = new Map();
 const expiredTickets = new Map();
 const usedTickets = new Map();
 const requests = new Map();
+const kahootJoinAttempts = new Map();
 
 const CLOUDFLARE_AI_URL = "https://api.cloudflare.com/client/v4/accounts";
 const AI_ASSISTANTS = {
@@ -824,6 +826,64 @@ const server = http.createServer((req, res) => {
     announcementClients.add(res);
     res.on("close", () => announcementClients.delete(res));
     return;
+  }
+
+  // Kahoot controller routes. Only the Autumn Pages origin may use them.
+  if (url.pathname.startsWith("/kahoot/") && req.method === "OPTIONS") {
+    if (origin !== FRONTEND_ORIGIN) {
+      return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+    }
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Max-Age": "600",
+      "Vary": "Origin"
+    });
+    return res.end();
+  }
+
+  if (url.pathname.startsWith("/kahoot/") && origin !== FRONTEND_ORIGIN) {
+    return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+  }
+
+  if (url.pathname === "/kahoot/status" && req.method === "GET") {
+    return sendJSON(res, 200, autumnKahoot.getStatus(), FRONTEND_ORIGIN);
+  }
+
+  if (url.pathname === "/kahoot/join" && req.method === "POST") {
+    const ip = req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const lastAttempt = kahootJoinAttempts.get(ip) || 0;
+    if (now - lastAttempt < 15_000) {
+      return sendJSON(res, 429, { error: "Please wait before trying another join." }, FRONTEND_ORIGIN);
+    }
+    kahootJoinAttempts.set(ip, now);
+    if (kahootJoinAttempts.size > 2000) {
+      for (const [key, timestamp] of kahootJoinAttempts) {
+        if (now - timestamp > 60_000) kahootJoinAttempts.delete(key);
+      }
+    }
+
+    try {
+      const payload = await readAIRequest(req, 2048);
+      const status = await autumnKahoot.join({
+        pin: payload?.pin,
+        nickname: payload?.nickname
+      });
+      return sendJSON(res, 200, status, FRONTEND_ORIGIN);
+    } catch (error) {
+      const message = String(error?.message || error || "Kahoot join failed.").slice(0, 240);
+      const conflict = /already active|already connected/i.test(message);
+      return sendJSON(res, conflict ? 409 : 400, {
+        error: message,
+        status: autumnKahoot.getStatus()
+      }, FRONTEND_ORIGIN);
+    }
+  }
+
+  if (url.pathname === "/kahoot/leave" && req.method === "POST") {
+    return sendJSON(res, 200, autumnKahoot.leave(), FRONTEND_ORIGIN);
   }
 
   // Chat routes are isolated from Wisp and AI request handling.
