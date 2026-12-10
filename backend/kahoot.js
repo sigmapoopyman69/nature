@@ -6,7 +6,7 @@ const MAX_NICKNAME_LENGTH = 20;
 const DEFAULT_MAX_CLIENTS = 3;
 const REQUESTED_MAX_CLIENTS = Number.parseInt(process.env.KAHOOT_MAX_CLIENTS ?? String(DEFAULT_MAX_CLIENTS), 10);
 // Keep a hard safety ceiling so a misconfigured environment value cannot create an unbounded join burst.
-const MAX_CLIENTS = Number.isFinite(REQUESTED_MAX_CLIENTS)
+export const MAX_CLIENTS = Number.isFinite(REQUESTED_MAX_CLIENTS)
   ? Math.max(1, Math.min(REQUESTED_MAX_CLIENTS, 10))
   : DEFAULT_MAX_CLIENTS;
 
