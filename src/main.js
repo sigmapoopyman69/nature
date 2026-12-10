@@ -1732,7 +1732,7 @@ kahootJoinForm.addEventListener("submit", async event => {
   const pin = kahootPinInput.value.trim();
   const nickname = kahootNicknameInput.value.trim();
   const count = Math.max(1, Math.min(2, Math.round(Number(kahootClientCount.value) || 1)));
-  if (!/^\\d{5,10}$/.test(pin)) {
+  if (!/^\d{5,10}$/.test(pin)) {
     kahootStatus.textContent = "Enter a valid 5–10 digit game PIN.";
     return;
   }
