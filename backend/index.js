@@ -21,12 +21,14 @@ console.log("[AUTUMN ENV] Working-directory .env:", workingEnvResult.error
 console.log("[AUTUMN ENV] Variable names found:", loadedEnvKeys.length
   ? loadedEnvKeys.join(", ")
   : "none");
+
+// Load Kahoot only after dotenv has populated process.env.
+const { autumnKahoot, MAX_CLIENTS } = await import("./kahoot.js");
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import http from "node:http";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { randomBytes } from "node:crypto";
 import { createChatService } from "./chat.js";
-import { autumnKahoot, MAX_CLIENTS } from "./kahoot.js";
 import { createInterface } from "node:readline";
 
 // Wispbyte normally supplies SERVER_PORT or PORT.
