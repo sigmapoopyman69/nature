@@ -1749,8 +1749,8 @@ kahootJoinForm.addEventListener("submit", async event => {
     kahootLeaveButton.disabled = false;
     const names = Array.isArray(result.clients) ? result.clients.map(client => client.nickname) : [nickname];
     kahootStatus.textContent = count === 1
-      ? "Join request sent for " + names[0] + ". Waiting for Kahoot…"
-      : "Join requests sent for " + names.join(" and ") + ". Waiting for Kahoot…";
+      ? "Client sent successfully: " + names[0] + "."
+      : "Clients sent successfully: " + names.join(" and ") + ".";
   } catch (error) {
     kahootStatus.textContent = error.message || "Could not join this game.";
   } finally {
