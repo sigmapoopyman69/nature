@@ -1709,7 +1709,7 @@ function formatKahootNickname(value, maxLength) {
 
 function setKahootClientLimit(value) {
   const parsed = Number(value);
-  kahootMaxClients = Number.isInteger(parsed) ? Math.max(1, Math.min(parsed, 10)) : 3;
+  kahootMaxClients = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 3;
   kahootClientCount.max = String(kahootMaxClients);
   kahootClientSlider.max = String(kahootMaxClients);
   setKahootClientCount(kahootClientCount.value);
@@ -1777,13 +1777,13 @@ kahootJoinForm.addEventListener("submit", async event => {
   const pin = kahootPinInput.value.trim();
   const rawNickname = kahootNicknameInput.value.trim();
   const count = Math.max(1, Math.min(kahootMaxClients, Math.round(Number(kahootClientCount.value) || 1)));
-  const nickname = formatKahootNickname(rawNickname, count > 1 ? 18 : 20);
+  const nickname = formatKahootNickname(rawNickname, count > 1 ? 78 : 80);
   if (!/^\d{5,10}$/.test(pin)) {
     kahootStatus.textContent = "Enter a valid 5–10 digit game PIN.";
     return;
   }
-  if (!nickname || nickname.length > 20) {
-    kahootStatus.textContent = "Choose a nickname between 1 and 20 characters.";
+  if (!nickname || nickname.length > 80) {
+    kahootStatus.textContent = "Choose a nickname between 1 and 80 characters.";
     return;
   }
   kahootJoinPending = true;
