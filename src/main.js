@@ -1009,6 +1009,8 @@ const chatWorkspace = document.getElementById("chatWorkspace");
 const navMusic = document.getElementById("navMusic");
 const navPlaceholder = document.getElementById("navPlaceholder");
 const navGames = document.getElementById("navGames");
+const navKahoot = document.getElementById("navKahoot");
+const kahootWorkspace = document.getElementById("kahootWorkspace");
 const musicWorkspace = document.getElementById("musicWorkspace");
 const placeholderWorkspace = document.getElementById("placeholderWorkspace");
 const gamesWorkspace = document.getElementById("gamesWorkspace");
@@ -1379,7 +1381,8 @@ function switchApp(app) {
   const isMusic = app === "music";
   const isPlaceholder = app === "placeholder";
   const isGames = app === "games";
-  const isBrowserApp = !isAI && !isChat && !isMusic && !isPlaceholder && !isGames;
+  const isKahoot = app === "kahoot";
+  const isBrowserApp = !isAI && !isChat && !isMusic && !isPlaceholder && !isGames && !isKahoot;
   if (!isGames && (!gamesStage.hidden || gamesFrame)) stopGamesPlayer();
   if (!isBrowserApp) {
     for (const tab of browserTabs) suspendBrowserTab(tab);
@@ -1394,9 +1397,10 @@ function switchApp(app) {
   musicWorkspace.hidden = !isMusic;
   placeholderWorkspace.hidden = !isPlaceholder;
   gamesWorkspace.hidden = !isGames;
-  browserShell.hidden = isAI || isChat || isMusic || isPlaceholder || isGames || browserShell.dataset.hasNavigated !== "true";
-  document.querySelector("main").hidden = isAI || isChat || isMusic || isPlaceholder || isGames || browserShell.dataset.hasNavigated === "true";
-  document.body.classList.toggle("app-active", isAI || isChat || isMusic || isPlaceholder || isGames || browserShell.dataset.hasNavigated === "true");
+  kahootWorkspace.hidden = !isKahoot;
+  browserShell.hidden = isAI || isChat || isMusic || isPlaceholder || isGames || isKahoot || browserShell.dataset.hasNavigated !== "true";
+  document.querySelector("main").hidden = isAI || isChat || isMusic || isPlaceholder || isGames || isKahoot || browserShell.dataset.hasNavigated === "true";
+  document.body.classList.toggle("app-active", isAI || isChat || isMusic || isPlaceholder || isGames || isKahoot || browserShell.dataset.hasNavigated === "true");
 
   for (const [button, active] of [
     [navAI,isAI],
@@ -1404,6 +1408,7 @@ function switchApp(app) {
     [navMusic,isMusic],
     [navPlaceholder,isPlaceholder],
     [navGames,isGames],
+    [navKahoot,isKahoot],
     [navBrowser,!isAI && !isChat && !isMusic && !isPlaceholder && !isGames]
   ]) {
     button.classList.toggle("active", active);
@@ -1670,7 +1675,78 @@ navChat.addEventListener("click", () => switchApp("chat"));
 navMusic.addEventListener("click", () => switchApp("music"));
 navPlaceholder.addEventListener("click", () => switchApp("placeholder"));
 navGames.addEventListener("click", () => switchApp("games"));
+navKahoot.addEventListener("click", () => switchApp("kahoot"));
 navAI.addEventListener("click", () => switchApp("ai"));
+
+// -------------------------------------------------------------------------
+// Kahoot client: one client connection, one nickname, no answer automation.
+// -------------------------------------------------------------------------
+let kahootConnected = false;
+let kahootJoinPending = false;
+const kahootJoinForm = document.getElementById("kahootJoinForm");
+const kahootPinInput = document.getElementById("kahootPin");
+const kahootNicknameInput = document.getElementById("kahootNickname");
+const kahootJoinButton = document.getElementById("kahootJoinButton");
+const kahootLeaveButton = document.getElementById("kahootLeaveButton");
+const kahootStatus = document.getElementById("kahootStatus");
+
+async function kahootRequest(path, body = {}) {
+  const response = await fetch(BACKEND_BASE + "/kahoot/" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    credentials: "omit",
+    signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || ("Kahoot request failed (HTTP " + response.status + ")."));
+  return data;
+}
+
+kahootJoinForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (kahootJoinPending || kahootConnected) return;
+  const pin = kahootPinInput.value.trim();
+  const nickname = kahootNicknameInput.value.trim();
+  if (!/^\\d{5,10}$/.test(pin)) {
+    kahootStatus.textContent = "Enter a valid 5–10 digit game PIN.";
+    return;
+  }
+  if (!nickname || nickname.length > 20) {
+    kahootStatus.textContent = "Choose a nickname between 1 and 20 characters.";
+    return;
+  }
+  kahootJoinPending = true;
+  kahootJoinButton.disabled = true;
+  kahootStatus.textContent = "Connecting to Kahoot…";
+  try {
+    const result = await kahootRequest("join", { pin, nickname });
+    kahootConnected = true;
+    kahootLeaveButton.disabled = false;
+    kahootStatus.textContent = result.status === "joined" ? "Connected to the game." : "Join request sent. Waiting for Kahoot…";
+  } catch (error) {
+    kahootStatus.textContent = error.message || "Could not join this game.";
+  } finally {
+    kahootJoinPending = false;
+    kahootJoinButton.disabled = kahootConnected;
+  }
+});
+
+kahootLeaveButton.addEventListener("click", async () => {
+  kahootLeaveButton.disabled = true;
+  kahootStatus.textContent = "Leaving game…";
+  try {
+    await kahootRequest("leave");
+    kahootConnected = false;
+    kahootJoinButton.disabled = false;
+    kahootStatus.textContent = "You left the game.";
+  } catch (error) {
+    kahootLeaveButton.disabled = false;
+    kahootStatus.textContent = error.message || "Could not leave the game.";
+  }
+});
+
 /* -------------------------------------------------------------------------
    Autumn Chat client. Authentication tokens are stored locally; passwords
    are only sent over HTTPS and are hashed with scrypt on the backend.
