@@ -66,11 +66,12 @@ export class AutumnKahootController extends EventEmitter {
       throw new Error("Kahoot clients are already active. Leave them before joining another game.");
     }
 
+    const primaryNickname = clientCount === 2 ? baseNickname.slice(0, MAX_NICKNAME_LENGTH - 2) : baseNickname;
     const nicknames = Array.from({ length: clientCount }, (_, index) =>
-      index === 0 ? baseNickname : (baseNickname + " " + (index + 1)).slice(0, MAX_NICKNAME_LENGTH)
+      index === 0 ? primaryNickname : (primaryNickname + " " + (index + 1))
     );
     this.pin = cleanPin;
-    this.nickname = baseNickname;
+    this.nickname = primaryNickname;
     this.lastError = null;
     this.clients = nicknames.map(name => ({
       nickname: name,
