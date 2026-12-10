@@ -26,7 +26,7 @@ import http from "node:http";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { randomBytes } from "node:crypto";
 import { createChatService } from "./chat.js";
-import { autumnKahoot } from "./kahoot.js";
+import { autumnKahoot, MAX_CLIENTS } from "./kahoot.js";
 import { createInterface } from "node:readline";
 
 // Wispbyte normally supplies SERVER_PORT or PORT.
@@ -845,6 +845,10 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname.startsWith("/kahoot/") && origin !== FRONTEND_ORIGIN) {
     return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+  }
+
+  if (url.pathname === "/kahoot/config" && req.method === "GET") {
+    return sendJSON(res, 200, { maxClients: MAX_CLIENTS }, FRONTEND_ORIGIN);
   }
 
   if (url.pathname === "/kahoot/status" && req.method === "GET") {
