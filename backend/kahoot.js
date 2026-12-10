@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import Kahoot from "kahoot.js-latest";
 
 const PIN_PATTERN = /^\d{5,10}$/;
-const MAX_NICKNAME_LENGTH = 20;
+const MAX_NICKNAME_LENGTH = 80;
 const DEFAULT_MAX_CLIENTS = 3;
 const REQUESTED_MAX_CLIENTS = Number.parseInt(process.env.KAHOOT_MAX_CLIENTS ?? String(DEFAULT_MAX_CLIENTS), 10);
 // Keep a hard safety ceiling so a misconfigured environment value cannot create an unbounded join burst.
