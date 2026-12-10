@@ -5,9 +5,9 @@ const PIN_PATTERN = /^\d{5,10}$/;
 const MAX_NICKNAME_LENGTH = 80;
 const DEFAULT_MAX_CLIENTS = 3;
 const REQUESTED_MAX_CLIENTS = Number.parseInt(process.env.KAHOOT_MAX_CLIENTS ?? String(DEFAULT_MAX_CLIENTS), 10);
-// Keep a hard safety ceiling so a misconfigured environment value cannot create an unbounded join burst.
-export const MAX_CLIENTS = Number.isFinite(REQUESTED_MAX_CLIENTS)
-  ? Math.max(1, Math.min(REQUESTED_MAX_CLIENTS, 10))
+// The configured value is the source of truth; use the default only when it is invalid.
+export const MAX_CLIENTS = Number.isSafeInteger(REQUESTED_MAX_CLIENTS) && REQUESTED_MAX_CLIENTS > 0
+  ? REQUESTED_MAX_CLIENTS
   : DEFAULT_MAX_CLIENTS;
 
 /**
@@ -62,7 +62,7 @@ export class AutumnKahootController extends EventEmitter {
 
     if (!PIN_PATTERN.test(cleanPin)) throw new Error("Enter a valid numeric Kahoot game PIN.");
     if (!baseNickname || baseNickname.length > MAX_NICKNAME_LENGTH) {
-      throw new Error("Nickname must contain 1–20 characters.");
+      throw new Error("Nickname must contain 1–80 characters.");
     }
     if (!Number.isInteger(clientCount) || clientCount < 1 || clientCount > MAX_CLIENTS) {
       throw new Error(`Choose between 1 and ${MAX_CLIENTS} clients.`);
