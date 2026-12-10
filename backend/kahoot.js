@@ -1,17 +1,18 @@
 import { EventEmitter } from "node:events";
 import Kahoot from "kahoot.js-latest";
 
-const PIN_PATTERN = /^\d{5,10}$/;
+const PIN_PATTERN = /^\\d{5,10}$/;
 const MAX_NICKNAME_LENGTH = 20;
+const MAX_CLIENTS = 2;
 
 /**
- * Owns exactly one Kahoot client for the Autumn backend process.
- * This module deliberately has no retry loop, bulk-join API, or answer handler.
+ * Owns at most two explicitly requested Kahoot clients.
+ * No retry loop, bulk-join endpoint, or answer automation is provided.
  */
 export class AutumnKahootController extends EventEmitter {
   constructor() {
     super();
-    this.client = null;
+    this.clients = [];
     this.state = "disconnected";
     this.nickname = null;
     this.pin = null;
@@ -21,86 +22,92 @@ export class AutumnKahootController extends EventEmitter {
   }
 
   getStatus() {
+    const active = this.clients.filter(entry => entry.state !== "disconnected");
+    const connected = this.clients.filter(entry => entry.state === "joined").length;
     return {
       state: this.state,
-      connected: this.state === "joined",
+      connected: connected > 0,
+      connectedCount: connected,
+      requestedCount: this.clients.length,
+      clients: this.clients.map(entry => ({
+        nickname: entry.nickname,
+        state: entry.state
+      })),
       nickname: this.nickname,
-      pin: this.pin ? this.pin.replace(/\d(?=\d{2})/g, "•") : null,
+      pin: this.pin ? this.pin.replace(/\\d(?=\\d{2})/g, "•") : null,
       error: this.lastError
     };
   }
 
   publish() {
+    const active = this.clients.filter(entry => entry.state !== "disconnected");
+    const connected = this.clients.filter(entry => entry.state === "joined").length;
+    if (!active.length) this.state = "disconnected";
+    else if (active.some(entry => entry.state === "connecting")) this.state = "connecting";
+    else if (active.some(entry => entry.state === "disconnecting")) this.state = "disconnecting";
+    else if (connected) this.state = "joined";
+    else this.state = "connecting";
     this.emit("status", this.getStatus());
   }
 
-  async join({ pin, nickname } = {}) {
+  async join({ pin, nickname, count = 1 } = {}) {
     const cleanPin = String(pin ?? "").trim();
-    const cleanNickname = String(nickname ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
+    const baseNickname = String(nickname ?? "").replace(/[\\u0000-\\u001f\\u007f]/g, "").trim();
+    const clientCount = Number(count);
 
-    if (!PIN_PATTERN.test(cleanPin)) {
-      throw new Error("Enter a valid numeric Kahoot game PIN.");
-    }
-    if (!cleanNickname || cleanNickname.length > MAX_NICKNAME_LENGTH) {
+    if (!PIN_PATTERN.test(cleanPin)) throw new Error("Enter a valid numeric Kahoot game PIN.");
+    if (!baseNickname || baseNickname.length > MAX_NICKNAME_LENGTH) {
       throw new Error("Nickname must contain 1–20 characters.");
     }
-    if (this.state !== "disconnected" || this.client) {
-      throw new Error("A Kahoot client is already active. Leave it before joining another game.");
+    if (!Number.isInteger(clientCount) || clientCount < 1 || clientCount > MAX_CLIENTS) {
+      throw new Error("Choose between 1 and 2 clients.");
+    }
+    if (this.joinPromise || this.clients.some(entry => entry.state !== "disconnected")) {
+      throw new Error("Kahoot clients are already active. Leave them before joining another game.");
     }
 
-    this.state = "connecting";
-    this.nickname = cleanNickname;
+    const nicknames = Array.from({ length: clientCount }, (_, index) =>
+      index === 0 ? baseNickname : (baseNickname + " " + (index + 1)).slice(0, MAX_NICKNAME_LENGTH)
+    );
     this.pin = cleanPin;
+    this.nickname = baseNickname;
     this.lastError = null;
-
-    // Disable the answer-related module; this controller only joins and leaves.
-    const client = new Kahoot({ modules: { answer: false } });
-    this.client = client;
-
-    client.on("Disconnect", reason => {
-      if (this.client !== client) return;
-      this.clearLeaveTimer();
-      this.client = null;
-      this.state = "disconnected";
-      this.nickname = null;
-      this.pin = null;
-      this.lastError = reason ? String(reason).slice(0, 180) : null;
-      this.publish();
-    });
-
-    client.on("Joined", () => {
-      if (this.client !== client) return;
-      this.state = "joined";
-      this.publish();
-    });
-
-    client.on("NameAccept", () => {
-      if (this.client !== client) return;
-      this.emit("nameAccepted", this.getStatus());
-    });
-
+    this.clients = nicknames.map(name => ({
+      nickname: name,
+      state: "connecting",
+      client: new Kahoot({ modules: { answer: false } })
+    }));
     this.publish();
 
     this.joinPromise = (async () => {
       try {
-        // false disables automatic team-member names.
-        await client.join(cleanPin, cleanNickname, false);
-        if (this.client === client && this.state === "connecting") {
-          this.state = "joined";
+        // Join sequentially and cap the UI/backend request at two clients.
+        for (const entry of this.clients) {
+          const client = entry.client;
+          client.on("Disconnect", reason => {
+            entry.state = "disconnected";
+            if (reason) this.lastError = String(reason).slice(0, 180);
+            this.publish();
+          });
+          client.on("Joined", () => {
+            entry.state = "joined";
+            this.publish();
+          });
+          client.on("NameAccept", () => this.emit("nameAccepted", this.getStatus()));
+
+          await client.join(cleanPin, entry.nickname, false);
+          if (entry.state !== "disconnected") entry.state = "joined";
           this.publish();
         }
         return this.getStatus();
       } catch (error) {
-        if (this.client === client) {
-          this.lastError = String(error?.description || error?.message || error || "Kahoot join failed.").slice(0, 240);
-          try { client.leave(); } catch {}
-          this.client = null;
-          this.state = "disconnected";
-          this.nickname = null;
-          this.pin = null;
-          this.publish();
+        this.lastError = String(error?.description || error?.message || error || "Kahoot join failed.").slice(0, 240);
+        for (const entry of this.clients) {
+          try { if (entry.state !== "disconnected") entry.client.leave(); } catch {}
+          entry.state = "disconnected";
         }
-        throw new Error(this.lastError || "Kahoot join failed.");
+        this.publish();
+        throw new Error(this.lastError);
       } finally {
         this.joinPromise = null;
       }
@@ -110,35 +117,32 @@ export class AutumnKahootController extends EventEmitter {
   }
 
   leave() {
-    if (!this.client) {
+    this.clearLeaveTimer();
+    const active = this.clients.filter(entry => entry.state !== "disconnected");
+    if (!active.length) {
+      this.clients = [];
+      this.pin = null;
+      this.nickname = null;
       this.state = "disconnected";
       this.publish();
       return this.getStatus();
     }
 
-    const client = this.client;
-    this.state = "disconnecting";
+    for (const entry of active) {
+      entry.state = "disconnecting";
+      try { entry.client.leave(); }
+      catch (error) { this.lastError = String(error?.message || error).slice(0, 180); }
+    }
     this.publish();
 
-    try {
-      client.leave();
-    } catch (error) {
-      this.lastError = String(error?.message || error).slice(0, 180);
-    }
-
-    // The library closes its socket shortly after sending the leave packet.
-    // This fallback clears local state if its Disconnect event is not emitted.
-    this.clearLeaveTimer();
     this.leaveTimer = setTimeout(() => {
-      if (this.client !== client) return;
-      this.client = null;
-      this.state = "disconnected";
-      this.nickname = null;
+      this.clients = [];
       this.pin = null;
+      this.nickname = null;
+      this.state = "disconnected";
       this.publish();
-    }, 1500);
+    }, 1800);
     this.leaveTimer.unref?.();
-
     return this.getStatus();
   }
 
