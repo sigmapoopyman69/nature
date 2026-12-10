@@ -1686,9 +1686,31 @@ let kahootJoinPending = false;
 const kahootJoinForm = document.getElementById("kahootJoinForm");
 const kahootPinInput = document.getElementById("kahootPin");
 const kahootNicknameInput = document.getElementById("kahootNickname");
+const kahootClientCount = document.getElementById("kahootClientCount");
+const kahootClientSlider = document.getElementById("kahootClientSlider");
+const kahootClientHint = document.getElementById("kahootClientHint");
 const kahootJoinButton = document.getElementById("kahootJoinButton");
 const kahootLeaveButton = document.getElementById("kahootLeaveButton");
 const kahootStatus = document.getElementById("kahootStatus");
+
+function setKahootClientCount(value) {
+  const count = Math.max(1, Math.min(2, Math.round(Number(value) || 1)));
+  kahootClientCount.value = String(count);
+  kahootClientSlider.value = String(count);
+  const nickname = kahootNicknameInput.value.trim() || "Autumn";
+  kahootClientHint.textContent = count === 1
+    ? "One client will join as " + nickname + "."
+    : "Two clients will join as " + nickname + " and " + (nickname + " 2").slice(0, 20) + ".";
+}
+kahootClientSlider.addEventListener("input", () => setKahootClientCount(kahootClientSlider.value));
+kahootClientCount.addEventListener("input", () => {
+  if (kahootClientCount.value === "") return;
+  const value = Number(kahootClientCount.value);
+  if (Number.isFinite(value)) setKahootClientCount(value);
+});
+kahootClientCount.addEventListener("change", () => setKahootClientCount(kahootClientCount.value));
+kahootNicknameInput.addEventListener("input", () => setKahootClientCount(kahootClientCount.value));
+setKahootClientCount(1);
 
 async function kahootRequest(path, body = {}) {
   const response = await fetch(BACKEND_BASE + "/kahoot/" + path, {
@@ -1709,7 +1731,8 @@ kahootJoinForm.addEventListener("submit", async event => {
   if (kahootJoinPending || kahootConnected) return;
   const pin = kahootPinInput.value.trim();
   const nickname = kahootNicknameInput.value.trim();
-  if (!/^\d{5,10}$/.test(pin)) {
+  const count = Math.max(1, Math.min(2, Math.round(Number(kahootClientCount.value) || 1)));
+  if (!/^\\d{5,10}$/.test(pin)) {
     kahootStatus.textContent = "Enter a valid 5–10 digit game PIN.";
     return;
   }
@@ -1719,12 +1742,15 @@ kahootJoinForm.addEventListener("submit", async event => {
   }
   kahootJoinPending = true;
   kahootJoinButton.disabled = true;
-  kahootStatus.textContent = "Connecting to Kahoot…";
+  kahootStatus.textContent = "Connecting " + count + (count === 1 ? " client" : " clients") + " to Kahoot…";
   try {
-    const result = await kahootRequest("join", { pin, nickname });
+    const result = await kahootRequest("join", { pin, nickname, count });
     kahootConnected = true;
     kahootLeaveButton.disabled = false;
-    kahootStatus.textContent = result.status === "joined" ? "Connected to the game." : "Join request sent. Waiting for Kahoot…";
+    const names = Array.isArray(result.clients) ? result.clients.map(client => client.nickname) : [nickname];
+    kahootStatus.textContent = count === 1
+      ? "Join request sent for " + names[0] + ". Waiting for Kahoot…"
+      : "Join requests sent for " + names.join(" and ") + ". Waiting for Kahoot…";
   } catch (error) {
     kahootStatus.textContent = error.message || "Could not join this game.";
   } finally {
@@ -1740,7 +1766,7 @@ kahootLeaveButton.addEventListener("click", async () => {
     await kahootRequest("leave");
     kahootConnected = false;
     kahootJoinButton.disabled = false;
-    kahootStatus.textContent = "You left the game.";
+    kahootStatus.textContent = "Leave request sent. Clients are disconnecting.";
   } catch (error) {
     kahootLeaveButton.disabled = false;
     kahootStatus.textContent = error.message || "Could not leave the game.";
