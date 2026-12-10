@@ -87,8 +87,8 @@ export class AutumnKahootController extends EventEmitter {
 
     this.joinPromise = (async () => {
       try {
-        // Join sequentially to avoid a burst of simultaneous connections.
-        for (const entry of this.clients) {
+        // Register listeners first, then start the configured batch together.
+        const joins = this.clients.map(async entry => {
           const client = entry.client;
           client.on("Disconnect", reason => {
             entry.state = "disconnected";
@@ -104,7 +104,8 @@ export class AutumnKahootController extends EventEmitter {
           await client.join(cleanPin, entry.nickname, false);
           if (entry.state !== "disconnected") entry.state = "joined";
           this.publish();
-        }
+        });
+        await Promise.all(joins);
         return this.getStatus();
       } catch (error) {
         this.lastError = String(error?.description || error?.message || error || "Kahoot join failed.").slice(0, 240);
