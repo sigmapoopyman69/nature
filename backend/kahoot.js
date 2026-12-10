@@ -3,10 +3,10 @@ import Kahoot from "kahoot.js-latest";
 
 const PIN_PATTERN = /^\d{5,10}$/;
 const MAX_NICKNAME_LENGTH = 20;
-const MAX_CLIENTS = 2;
+const MAX_CLIENTS = 3;
 
 /**
- * Owns at most two explicitly requested Kahoot clients.
+ * Owns at most three explicitly requested Kahoot clients.
  * No retry loop, bulk-join endpoint, or answer automation is provided.
  */
 export class AutumnKahootController extends EventEmitter {
@@ -60,13 +60,13 @@ export class AutumnKahootController extends EventEmitter {
       throw new Error("Nickname must contain 1–20 characters.");
     }
     if (!Number.isInteger(clientCount) || clientCount < 1 || clientCount > MAX_CLIENTS) {
-      throw new Error("Choose between 1 and 2 clients.");
+      throw new Error("Choose between 1 and 3 clients.");
     }
     if (this.joinPromise || this.clients.some(entry => entry.state !== "disconnected")) {
       throw new Error("Kahoot clients are already active. Leave them before joining another game.");
     }
 
-    const primaryNickname = clientCount === 2 ? baseNickname.slice(0, MAX_NICKNAME_LENGTH - 2) : baseNickname;
+    const primaryNickname = clientCount > 1 ? baseNickname.slice(0, MAX_NICKNAME_LENGTH - 2) : baseNickname;
     const nicknames = Array.from({ length: clientCount }, (_, index) =>
       index === 0 ? primaryNickname : (primaryNickname + " " + (index + 1))
     );
