@@ -814,6 +814,17 @@ const server = http.createServer(async (req, res) => {
     );
   });
 
+  // Blooket's separate Pages app shares this origin and uses the same ticketed Wisp transport.
+  if (url.pathname === "/blooket/config" && req.method === "GET") {
+    if (origin !== FRONTEND_ORIGIN) return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
+    return sendJSON(res, 200, {
+      service: "autumn-wisp",
+      ticketUrl: "https://autumn.wisp.uno/ticket",
+      wispUrl: "wss://autumn.wisp.uno/wisp/",
+      appBase: "https://sigmapoopyman69.github.io/blooket/"
+    }, FRONTEND_ORIGIN);
+  }
+
   // Server-wide announcement stream. Only the Autumn frontend origin may subscribe.
   if (url.pathname === "/announcements" && req.method === "GET") {
     if (origin !== FRONTEND_ORIGIN) return sendJSON(res, 403, { error: "origin_not_allowed" }, FRONTEND_ORIGIN);
